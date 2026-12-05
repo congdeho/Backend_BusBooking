@@ -70,7 +70,7 @@ VNPay có thể gửi lại IPN, do đó không được bỏ khóa giao dịch 
 
 Khi VNPay xác nhận thất bại, backend chuyển booking chờ thanh toán thành `EXPIRED` và trả ghế vào tồn kho. Giao dịch có dấu hiệu cần đối soát hoặc đến sau khi booking đã đóng được trả `99`. Kiểm tra trên portal merchant trước khi xử lý thủ công.
 
-Sau khi xác nhận thành công và commit database, hệ thống gửi vé điện tử kèm QR ký số. Profile `mysql-demo` dùng Mailpit tại `http://localhost:8025` để kiểm tra email. Với SMTP thật, cấu hình `MAIL_USERNAME`, `MAIL_PASSWORD` và `MAIL_FROM` nếu địa chỉ gửi khác username.
+Sau khi xác nhận thành công và commit database, hệ thống gửi vé điện tử kèm QR ký số. Profile `mysql-demo` dùng Mailpit tại `http://localhost:8025` theo mặc định. Để gửi vé tới hộp thư thật, xem [cấu hình Gmail SMTP](../README.md#gửi-email-vé-qua-gmail).
 
 ## Migration và kiểm tra
 

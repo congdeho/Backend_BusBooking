@@ -60,6 +60,24 @@ Mở [localhost:3000/login](http://localhost:3000/login) và đăng nhập bằn
 
 Profile `mysql-demo` dùng MySQL và Mailpit của Compose. Khi đổi cổng host của MySQL, đặt `MYSQL_PORT` cho Compose và `DB_URL` tương ứng cho backend. Dùng [.env.example](.env.example) để tham khảo các biến cấu hình. Khai báo biến qua môi trường hoặc file `.env.local` được Git bỏ qua. Google Sign-In và thanh toán mới qua VNPay Sandbox cần thông tin cấu hình riêng. Các giao dịch đã nạp từ SQL có sẵn để kiểm tra màn hình thanh toán, vé và báo cáo.
 
+### Gửi email vé qua Gmail
+
+Để gửi vào hộp thư thật, bật Xác minh 2 bước và tạo Mật khẩu ứng dụng cho Gmail dùng để gửi. Thêm các giá trị sau vào `.env.local` cạnh `pom.xml`, sau đó khởi động lại backend với profile `mysql-demo`. [Hướng dẫn Mật khẩu ứng dụng của Google](https://support.google.com/mail/answer/185833?hl=vi)
+
+```dotenv
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_SMTP_AUTH=true
+MAIL_SMTP_STARTTLS=true
+MAIL_USERNAME=<dia-chi-gmail-gui>
+MAIL_PASSWORD=<mat-khau-ung-dung>
+MAIL_FROM=<dia-chi-gmail-gui>
+```
+
+Sau mỗi giao dịch được xác nhận thành công, BusBooking gửi vé tới email của tài khoản đặt vé. Mã QR xuất hiện trong thư và có file PNG đính kèm. Dùng hộp thư của mình khi kiểm thử gửi thật và giữ Mật khẩu ứng dụng trong cấu hình local.
+
+### Chạy kiểm thử
+
 ```bash
 ./mvnw test
 ./mvnw verify
