@@ -1,0 +1,11 @@
+CALL add_column_if_missing('tickets','ticket_code','VARCHAR(50)');
+CALL add_column_if_missing('tickets','qr_payload','VARCHAR(1000)');
+CALL add_column_if_missing('tickets','qr_nonce','VARCHAR(80)');
+CALL add_column_if_missing('tickets','issued_at','TIMESTAMP(6)');
+CALL add_column_if_missing('tickets','version','BIGINT DEFAULT 0');
+UPDATE tickets SET ticket_code=CONCAT('LEGACY-TK-',ticket_id),qr_nonce=REPLACE(UUID(),'-',''),issued_at=CURRENT_TIMESTAMP(6),status=CASE WHEN status='BOOKED' THEN 'ISSUED' ELSE status END WHERE ticket_code IS NULL;
+CREATE UNIQUE INDEX uk_ticket_code ON tickets(ticket_code);
+CREATE TABLE IF NOT EXISTS ticket_events(ticket_event_id BIGINT AUTO_INCREMENT PRIMARY KEY,ticket_id BIGINT NOT NULL,event_type VARCHAR(40) NOT NULL,from_status VARCHAR(40),to_status VARCHAR(40),actor_user_id BIGINT,device_id VARCHAR(100),details VARCHAR(255),occurred_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),CONSTRAINT fk_ticket_event_ticket FOREIGN KEY(ticket_id)REFERENCES tickets(ticket_id),INDEX idx_ticket_event(ticket_id,occurred_at));
+CREATE TABLE IF NOT EXISTS check_in_records(check_in_record_id BIGINT AUTO_INCREMENT PRIMARY KEY,ticket_id BIGINT NOT NULL,idempotency_key VARCHAR(100) NOT NULL UNIQUE,action VARCHAR(30) NOT NULL,result_status VARCHAR(30) NOT NULL,device_id VARCHAR(100),actor_user_id BIGINT,scanned_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),CONSTRAINT fk_checkin_ticket FOREIGN KEY(ticket_id)REFERENCES tickets(ticket_id),INDEX idx_checkin_ticket(ticket_id,scanned_at));
+INSERT IGNORE INTO permissions(code,module,action,description,active)VALUES('ticket.read','ticket','read','View tickets and manifest',TRUE),('ticket.issue','ticket','issue','Issue and reissue tickets',TRUE),('ticket.scan','ticket','scan','Check in and board passengers',TRUE),('trip.manifest.read','trip','manifest.read','View passenger manifest',TRUE);
+INSERT IGNORE INTO role_permissions(role_id,permission_id)SELECT r.role_id,p.permission_id FROM roles r CROSS JOIN permissions p WHERE r.role_name IN('ADMIN','SUPER_ADMIN','OPERATIONS_MANAGER','DEPOT_MANAGER','DISPATCHER','CASHIER','CUSTOMER_SUPPORT');

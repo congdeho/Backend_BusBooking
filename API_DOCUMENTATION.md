@@ -1,6 +1,6 @@
 # Tài liệu API tổng hợp — Backend BusBooking (Tiếng Việt)
 
-Phiên bản tài liệu: 1.1
+Phiên bản tài liệu: 1.2
 Base URL (local dev): `http://localhost:8080`
 
 Tổng quan
@@ -9,14 +9,16 @@ Tổng quan
 - Endpoint yêu cầu xác thực phải đính kèm header: `Authorization: Bearer <JWT>`.
 - Định dạng thời gian: ISO-8601 (ví dụ `2025-11-19T08:00:00`).
 
-Định dạng lỗi chuẩn (ví dụ):
+Định dạng lỗi chuẩn RFC 7807 (ví dụ):
 ```
 {
-  "timestamp": "2025-11-21T12:00:00.000+07:00",
+  "type": "about:blank",
+  "title": "Bad Request",
   "status": 400,
-  "error": "Bad Request",
-  "message": "Validation failed: ...",
-  "path": "/api/..."
+  "detail": "Dữ liệu không hợp lệ",
+  "instance": "/api/...",
+  "code": "VALIDATION_FAILED",
+  "traceId": "..."
 }
 ```
 
@@ -170,46 +172,50 @@ POST/PUT/DELETE (ADMIN)
 === 9) BOOKINGS ===
 
 9.1 POST /api/bookings
-- Mô tả: Tạo booking
-- Auth: Có (USER)
+- Auth: khách đã đăng nhập cho chính tài khoản mình, hoặc quản trị viên.
+- Tạo booking `PENDING`. Khi có `seatIds`, giữ toàn bộ ghế trên MySQL trong cùng transaction; backend tính giá từ tuyến và loại xe. Ghế không hợp lệ hoặc đã được chọn làm rollback booking.
 - Request example:
 ```
 {
-  "scheduleId":1,
-  "passengers":[ { "fullName":"Nguyễn A","phone":"090...","seatNumber":"A1","price":300000 } ],
-  "promotionCode":"SALE10",
-  "paymentMethod":"VNPAY"
+  "userId": 12,
+  "scheduleId": 27,
+  "seatIds": [101, 102]
 }
 ```
-- Response 201 sample:
-```
-{ "bookingId":1, "status":"PENDING", "totalAmount":300000, "discountAmount":30000, "finalAmount":270000 }
-```
-- Business rules: kiểm tra seat availability (khoá hàng trong transaction), nếu confirmed -> tạo tickets, mark seat BOOKED.
-- Lỗi: 400 (seat already booked), 404 (schedule not found)
+- Response HTTP 200 gồm `bookingId`, `bookingCode`, `status` và `finalAmount`. Không dùng các trường giá khách gửi để thanh toán.
+- Client cũ có thể gửi `POST /api/bookings/{id}/seats` với `seatIds` cho booking chờ thanh toán thuộc quyền của mình.
 
-9.2 GET /api/bookings (user)
-9.3 GET /api/bookings/{id}
-9.4 POST /api/bookings/{id}/cancel
-- Auth: authenticated owner or admin as appropriate
+9.2 GET /api/bookings — chỉ quản trị viên.
+9.3 GET /api/bookings/{id}, GET /api/bookings/{id}/details, GET /api/bookings/user/{userId} — chủ booking/tài khoản hoặc quản trị viên.
+9.4 DELETE /api/bookings/{id} — hủy logic theo trạng thái; booking đang chờ kết quả VNPay phải được đối soát trước khi giải phóng.
 
 
 === 10) PAYMENTS ===
 
-10.1 POST /api/payments
-- Mô tả: Tạo Payment record hoặc khởi tạo payment URL VNPAY
-- Auth: Có
-- Request sample:
-```
-{ "bookingId":1, "method":"VNPAY", "amount":270000 }
-```
-- Response: `{ "paymentId":456, "status":"PENDING", "paymentUrl":"<vnpay-url>" }`
+10.1 POST /api/payments/checkout
+- Auth: authenticated booking owner hoặc nhân viên được cấp quyền.
+- Tạo/reuse Payment `PENDING`, sinh `vnp_TxnRef` duy nhất và trả URL VNPay đã ký.
+- Request: `{ "bookingId":1, "locale":"vn", "bankCode":"NCB" }` (`bankCode` không bắt buộc).
+- Response gồm `paymentId`, `bookingId`, `merchantReference`, `paymentUrl`, `expiresAt`.
+- Số tiền luôn lấy từ booking phía server; client không được truyền giá thanh toán.
+- Trả HTTP 503 nếu backend chưa có mã merchant và khóa ký VNPay.
 
-10.2 POST /api/payments/callback (gateway -> backend)
-- Mô tả: Endpoint nhận callback từ VNPAY (public)
-- Thực hiện: verify secure hash (vnp_SecureHash) -> tạo Payment (SUCCESS/FAILED), update Booking status, emit notification, tạo Invoice.
-- Endpoint public examples in code: `/api/payment/vnpay/confirm` and `/api/payments/vnpay/confirm` (cả hai được permitAll để tương thích với cấu hình gateway).
-- Lưu ý: Khi tạo `Payment` qua builder, `paymentTime` phải được set (mặc định builder đã dùng `@Builder.Default LocalDateTime.now()`), và `status` phải được set.
+10.2 GET /api/payments/vnpay/ipn
+- Auth: public; bảo vệ bằng HMAC-SHA512 và đối chiếu `vnp_TmnCode`, `vnp_TxnRef`, số tiền, trạng thái hiện tại.
+- Đây là endpoint server-to-server chính thức để xác nhận thanh toán.
+- Response theo contract VNPay: `{ "RspCode":"00", "Message":"Confirm Success" }`.
+- Xử lý idempotent: callback lặp trả `02` và không phát hành trùng vé/hóa đơn/thông báo.
+- Callback thất bại xác định sẽ giải phóng ghế của booking chờ thanh toán. Trường hợp cần đối soát trả `99`.
+
+10.3 POST /api/payments/vnpay/confirm
+- Auth: public; endpoint tương thích với client hiện tại sau khi trình duyệt quay về Return URL.
+- Nhận query VNPay dưới dạng `application/x-www-form-urlencoded`. Backend kiểm tra chữ ký, mã merchant, mã giao dịch và số tiền.
+- Response giữ `success`, `paymentId`, `bookingId`, `invoiceId`, `message` và bổ sung `status` (`PENDING`, `SUCCESS`, `FAILED` hoặc `null` nếu không xác minh được).
+- Mặc định trả trạng thái đã lưu bởi IPN. Profile `mysql-demo` cho phép Return đã xác minh xử lý cùng giao dịch theo cơ chế idempotent của IPN.
+
+10.4 GET /api/payments/status/{bookingId}
+- Auth: booking owner hoặc nhân viên được cấp quyền.
+- Trả DTO của giao dịch mới nhất, không trả JPA entity.
 
 
 === 11) PROMOTIONS ===
@@ -238,6 +244,78 @@ POST/PUT/DELETE (ADMIN)
 - CRUD endpoints cho quản trị: buses/drivers/routes/schedules/users/promotions
 - Security: `SecurityConfig` hiện yêu cầu `.requestMatchers("/api/admin/**").hasRole("ADMIN")` — tức principal cần authority `ROLE_ADMIN` (hệ thống cấp cả `ROLE_ADMIN` và `ADMIN` khi xác thực JWT)
 
+15.1 Customer CRM — `/api/admin/v1/customers`
+
+- Tất cả endpoint yêu cầu JWT nhân viên và được chặn tiếp bằng method security.
+- `GET /api/admin/v1/customers`: permission `customer.read`; query `page`, `size`, `sort`, `q`, `status`; trả `PageResponse<AdminCustomerSummaryResponse>`.
+- `GET /api/admin/v1/customers/{id}`: permission `customer.read`; trả hồ sơ cùng tối đa 50 booking, vé và thanh toán gần nhất, ghi chú, tag và consent. Email/điện thoại/địa chỉ/ngày sinh bị mask nếu thiếu `customer.pii.read`. Mỗi lần xem PII đầy đủ được ghi audit `customer.pii.view`.
+- `PUT /api/admin/v1/customers/{id}`: permission `customer.manage`; cập nhật họ tên, điện thoại, ngày sinh, giới tính và địa chỉ bằng `CustomerProfileUpdateRequest`.
+- `POST /api/admin/v1/customers/{id}/blacklist`: permission `customer.manage`; body `{ "blacklisted": true, "reason": "...", "until": "2027-01-31" }`. Khi thêm blacklist, lý do là bắt buộc.
+- `POST /api/admin/v1/customers/{id}/status`: permission `customer.manage`; body `{ "status": "INACTIVE", "reason": "..." }`; khóa/mở tài khoản, không xóa khách hàng.
+- `POST /api/admin/v1/customers/{id}/notes`: permission `customer.manage`; body `{ "content": "..." }`; ghi chú nội bộ là bất biến.
+- `POST /api/admin/v1/customers/{id}/tags`: permission `customer.manage`; body `{ "code": "VIP", "name": "Khách VIP", "color": "#1677ff" }`; tự tạo tag nếu chưa có và gán idempotent.
+- `PUT /api/admin/v1/customers/{id}/consents`: permission `customer.manage`; body `{ "type": "MARKETING_EMAIL", "granted": false, "source": "CALL_CENTER", "policyVersion": "v1" }`.
+- Không endpoint CRM nào hard-delete khách hàng hoặc lịch sử giao dịch. Các mutation và lần đọc PII đều ghi `audit_logs`.
+
+15.2 Trip status — `/api/admin/v1/trips/{id}/status`
+
+- `POST /api/admin/v1/trips/{id}/status`: body `{ "status": "BOARDING", "reason": "..." }`; yêu cầu `trip.update`/`trip.cancel` hoặc role `ADMIN`/`SUPER_ADMIN` theo chính sách hiện tại.
+- Luồng bình thường: `DRAFT → OPEN_FOR_SALE → BOARDING → DEPARTED → ARRIVED`.
+- Cho phép hoàn tác `BOARDING → OPEN_FOR_SALE` khi chưa có vé ở trạng thái `BOARDED` hoặc `USED`; hoàn tác bắt buộc có `reason` và được ghi audit cùng trạng thái trước/sau.
+- Chuyển sang `CANCELLED` vẫn bắt buộc có `reason`. Request dùng DTO có validation; status thiếu hoặc không hợp lệ trả RFC 7807.
+
+15.3 Staff RBAC — `/api/admin/v1/rbac`
+
+- `GET /api/admin/v1/rbac/staff`: permission `rbac.read`; query `page`, `size`, `sort`, `q`, `status`; trả danh sách nhân viên có phân trang cùng toàn bộ role hiện được gán. Tài khoản chỉ có role `CUSTOMER` không xuất hiện trong danh sách này.
+- `POST /api/admin/v1/rbac/staff`: permission `rbac.manage`; tạo đồng thời tài khoản, hồ sơ nhân viên, vai trò và phạm vi bãi. Body gồm `fullName`, `email`, `phone`, `password` tạm thời, `employeeCode`, `jobTitle`, `primaryDepotId`, `depotIds`, `roleIds`; trả `201`. Email và mã nhân viên phải duy nhất, mật khẩu được băm trước khi lưu, không cho gán role `CUSTOMER`, và chỉ bãi `ACTIVE` mới được dùng.
+- `GET /api/admin/v1/rbac/roles`: permission `rbac.read`; trả danh sách vai trò và permission code.
+- `GET /api/admin/v1/rbac/permissions`: permission `rbac.read`; trả danh mục permission đang hoạt động.
+- `POST /api/admin/v1/rbac/roles`: permission `rbac.manage`; tạo vai trò mới với body `{ "roleName": "SALES_SUPERVISOR", "description": "Giám sát bán vé", "permissionCodes": ["booking.read"] }`, trả `201`. `roleName` phải duy nhất và chỉ gồm chữ in hoa, số, dấu gạch dưới.
+- `PUT /api/admin/v1/rbac/users/{userId}/roles`: permission `rbac.manage`; body `{ "roleIds": [1, 2] }`; danh sách không được rỗng và thay thế toàn bộ vai trò hiện tại của nhân viên.
+- `PUT /api/admin/v1/rbac/roles/{roleId}/permissions`: permission `rbac.manage`; body `{ "permissionCodes": ["trip.read", "trip.update"] }`; thay thế permission của vai trò và ghi audit.
+- Quyền của `SUPER_ADMIN` không thể bị giảm qua API; mọi lần tạo vai trò hoặc thay đổi quyền đều được ghi audit.
+
+15.4 Audit log — `/api/admin/v1/audit-logs`
+
+- `GET /api/admin/v1/audit-logs`: permission `audit.read`; hỗ trợ `action`, `resourceType`, `actorUserId`, `from`, `to`, `page`, `size`; thời gian dùng ISO-8601 UTC và kết quả mới nhất đứng trước.
+- Audit log là chỉ đọc qua HTTP; endpoint không cung cấp thao tác sửa hoặc xóa.
+
+15.5 Promotions — `/api/admin/v1/promotions`
+
+- `GET /api/admin/v1/promotions`: permission `promotion.read`; hỗ trợ `q`, `status`, `page`, `size`.
+- `POST /api/admin/v1/promotions`: permission `promotion.manage`; tạo mã giảm theo phần trăm hoặc số tiền, mức đơn tối thiểu, quota tổng/quota khách và thời gian hiệu lực.
+- `PUT /api/admin/v1/promotions/{id}`: permission `promotion.manage`; promotion đã phát sinh booking không được đổi loại hoặc giá trị giảm để bảo toàn lịch sử giá.
+- `POST /api/admin/v1/promotions/{id}/archive`: permission `promotion.manage`; archive thay cho hard-delete.
+
+15.6 Finance and refunds — `/api/admin/v1/finance`
+
+- `GET /api/admin/v1/finance/summary`: permission `finance.read`; trả doanh thu thành công, tổng đã hoàn, doanh thu ròng và số yêu cầu chờ duyệt.
+- `GET /api/admin/v1/finance/payments`: permission `finance.read`; lọc theo từ khóa, trạng thái và phương thức.
+- `GET /api/admin/v1/finance/refunds`: permission `finance.read`; lọc danh sách hoàn tiền theo trạng thái.
+- `POST /api/admin/v1/finance/refunds`: permission `finance.refund` hoặc `ticket.refund`; tạo yêu cầu hoàn tiền. Payment được pessimistic-lock và tổng tiền đang yêu cầu/đã duyệt/đã hoàn không được vượt số tiền thanh toán thành công.
+- `POST /api/admin/v1/finance/refunds/{id}/status`: permission hoàn tiền; state machine `REQUESTED → APPROVED|REJECTED`, `APPROVED → COMPLETED`. Phiên bản đầu ghi nhận hoàn tiền gateway/thủ công, không giả lập callback VNPay.
+
+15.7 Customer support — `/api/admin/v1/support-cases`
+
+- `GET /api/admin/v1/support-cases` và `GET /{id}`: permission `support.read`; tìm kiếm, lọc trạng thái/ưu tiên/người phụ trách và xem comment.
+- `POST /api/admin/v1/support-cases`: permission `support.manage`; tạo case cho khách hàng và có thể phân công ngay.
+- `POST /api/admin/v1/support-cases/{id}/status`: permission `support.manage`; cập nhật trạng thái hoặc người phụ trách.
+- `POST /api/admin/v1/support-cases/{id}/comments`: permission `support.manage`; thêm phản hồi hoặc ghi chú nội bộ bất biến.
+
+15.8 Reports and settings
+
+- `GET /api/admin/v1/reports/summary`: permission `report.read` hoặc `report.export`; trả aggregate doanh thu, booking, vé, chuyến và breakdown, không tải toàn bộ bảng vào memory.
+- `GET /api/admin/v1/settings`: permission `settings.read`; tìm/lọc cấu hình. Giá trị sensitive luôn trả `********`.
+- `PUT /api/admin/v1/settings/{id}`: permission `settings.manage`; cập nhật giá trị bằng optimistic locking và ghi audit, không trả secret thô.
+
+15.9 Dashboard operations — `/api/admin/v1/dashboard`
+
+- `GET /summary`: permission `dashboard.read`; trả KPI doanh thu, booking, vé, chuyến hoạt động, xe và tài xế khả dụng bằng aggregate query.
+- `GET /revenue?days=14`: chuỗi doanh thu theo ngày; `days` được giới hạn từ 1 đến 90 và tự điền ngày không phát sinh bằng 0.
+- `GET /occupancy`: tổng ghế tồn kho theo chuyến, số ghế đã bán/đang giữ/bị chặn và tỷ lệ lấp đầy.
+- `GET /trip-performance`: tối đa 10 tuyến cùng số chuyến, ghế bán và tỷ lệ lấp đầy.
+- `GET /alerts`: cảnh báo giấy tờ xe, GPLX và chuyến thiếu tài nguyên; chỉ trả dữ liệu vận hành, không lộ thông tin nhạy cảm.
+
 
 === 16) SWAGGER / OPENAPI ===
 - OpenAPI JSON: `GET /v3/api-docs`
@@ -245,9 +323,12 @@ POST/PUT/DELETE (ADMIN)
 - Cần permitAll cho `/v3/api-docs/**` và `/swagger-ui/**` trong `SecurityConfig` để UI load được khi auth bật.
 
 
-=== 17) WEBSOCKET / SEAT LOCKING ===
-- WS endpoint(s): `/ws` (handshake) và STOMP controller tại `/ws/seats/**` — dùng để broadcast seat lock/unlock events trong thời gian người dùng chọn ghế.
-- WS handshake được permitAll trong security config.
+=== 17) WEBSOCKET / GIỮ GHẾ ===
+- Kết nối SockJS/STOMP tại `/ws/seats`. Handshake công khai theo danh sách origin được phép.
+- Đăng ký `/topic/seats/{scheduleId}` để nhận sơ đồ ghế theo chuyến. Gửi `{ "scheduleId": 27 }` đến `/app/seat-snapshot` sau khi đăng ký. Đích cũ `/app/booked-seats` cũng chỉ trả snapshot.
+- Gửi `{ "scheduleId": 27, "seatId": 101, "holderId": "tab-id" }` đến `/app/hold-seat` hoặc `/app/release-seat`. Quyền nhả ghế gắn với phiên STOMP; `holderId` dùng để đối chiếu phản hồi.
+- Kết quả giữ trả riêng ở `/user/queue/seat-holds`, chứa `heldSeatId` hoặc `failedSeatIds`. Snapshot chung chứa `scheduleId` và `seats`. Ghế đã đặt/khóa trong MySQL được ưu tiên.
+- Giữ WebSocket nằm trong bộ nhớ tối đa 5 phút và được giải phóng khi mất kết nối. Checkout khóa ghế theo chuyến trong MySQL.
 
 
 === 18) CORS & DEPLOY NOTES ===
@@ -261,6 +342,7 @@ POST/PUT/DELETE (ADMIN)
 === 19) JWT / AUTHENTICATION NOTES ===
 - JWT created by backend includes claims: subject = userId (string), `email`, `name`, `role`.
 - `JwtAuthenticationFilter` extracts `userId` or `email` from token, loads `User` from DB, validates token and then sets authentication.
+- Bearer token sai chữ ký, hết hạn, hoặc tham chiếu tài khoản không còn hoạt động trả `401` với `code=INVALID_ACCESS_TOKEN`; client phải xóa phiên cũ và yêu cầu đăng nhập lại.
 - The filter constructs UserDetails with authorities both `ROLE_{NAME}` and `{NAME}` to avoid mismatch between DB roleName and Spring `hasRole()` checks.
 - Always send `Authorization: Bearer <token>` on protected endpoints.
 
@@ -278,10 +360,7 @@ axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
 axios.get('/api/admin/overview', { headers: { Authorization: `Bearer ${token}` } });
 ```
 
-- Simulate VNPAY callback (curl):
-```
-curl -X POST "http://localhost:8080/api/payments/vnpay/confirm" -d 'vnp_TxnRef=1&vnp_Amount=27000000&vnp_ResponseCode=00&vnp_TransactionNo=12345&vnp_SecureHash=...'
-```
+- Không tự tạo callback VNPay bằng chuỗi hash giả. Dùng sandbox hoặc test unit `VnPayUtilTest`; xem `docs/VNPAY_INTEGRATION.md`.
 
 
 === 21) COMMON ERRORS & TROUBLESHOOTING ===

@@ -1,0 +1,3 @@
+package com.example.busbookingmanagement.application.dto.admin;
+import com.example.busbookingmanagement.domain.model.Schedule;import java.time.LocalDateTime;import java.util.List;
+public record AdminTripResponse(Long tripId,Long routeId,String routeCode,String routeName,Long busId,String licensePlate,Long depotId,String depotName,String boardingGate,LocalDateTime departureTime,LocalDateTime arrivalTime,Integer availableSeats,Schedule.Status status,String cancellationReason,List<CrewView> crew,Long version){public record CrewView(Long assignmentId,Long driverId,String driverName,String role){}}

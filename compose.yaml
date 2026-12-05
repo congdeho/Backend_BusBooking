@@ -1,0 +1,27 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: bus_booking_system
+      MYSQL_USER: busbooking
+      MYSQL_PASSWORD: busbooking_local
+      MYSQL_ROOT_PASSWORD: root_local_only
+      TZ: UTC
+    ports:
+      - "${MYSQL_PORT:-3307}:3306"
+    volumes:
+      - busbooking_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ubusbooking", "-pbusbooking_local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  busbooking_mysql:

@@ -31,3 +31,18 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# macOS metadata
+.DS_Store
+
+# Admin web build/cache
+.env
+*.env.local
+admin-web/.env
+admin-web/node_modules/
+admin-web/dist/
+admin-web/.vite/
+admin-web/playwright-report/
+admin-web/test-results/
+admin-web/*.tsbuildinfo
+.data/

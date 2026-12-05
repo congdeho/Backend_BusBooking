@@ -1,0 +1,9 @@
+package com.example.busbookingmanagement.presentation.rest.admin;
+import com.example.busbookingmanagement.application.common.PageQuery;import com.example.busbookingmanagement.application.dto.admin.*;import com.example.busbookingmanagement.application.dto.response.PageResponse;import com.example.busbookingmanagement.application.service.AdminBookingService;import com.example.busbookingmanagement.domain.model.Booking;import jakarta.validation.Valid;import lombok.RequiredArgsConstructor;import org.springframework.security.access.prepost.PreAuthorize;import org.springframework.web.bind.annotation.*;import java.util.Map;
+@RestController @RequestMapping("/api/admin/v1/bookings") @RequiredArgsConstructor
+public class AdminBookingController{
+ private final AdminBookingService service;
+ @GetMapping @PreAuthorize("hasAuthority('booking.read') or hasAnyRole('ADMIN','SUPER_ADMIN')")public PageResponse<AdminBookingResponse> search(@RequestParam(required=false)String q,@RequestParam(required=false)Booking.Status status,@RequestParam(required=false)Long tripId,@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="20")int size,@RequestParam(defaultValue="bookingDate,desc")String sort){String[]x=sort.split(",",2);return PageResponse.from(service.search(q,status,tripId,new PageQuery(page,size,x[0],x.length<2||!"desc".equalsIgnoreCase(x[1]))));}
+ @PostMapping("/counter") @PreAuthorize("hasAuthority('booking.counter.create') or hasAnyRole('ADMIN','SUPER_ADMIN')")public AdminBookingResponse counter(@Valid@RequestBody CounterBookingRequest r){return service.createCounter(r);}
+ @PostMapping("/{id}/cancel") @PreAuthorize("hasAuthority('booking.manage') or hasAnyRole('ADMIN','SUPER_ADMIN')")public AdminBookingResponse cancel(@PathVariable Long id,@RequestBody Map<String,String>b){return service.cancel(id,b.get("reason"));}
+}

@@ -1,0 +1,55 @@
+package com.example.busbookingmanagement.infrastructure.persistence.repository;
+
+import com.example.busbookingmanagement.domain.model.Payment;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+import org.springframework.data.jpa.repository.Query;
+import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.List;
+import org.springframework.data.repository.query.Param;
+import java.time.LocalDateTime;
+
+@Repository
+public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpecificationExecutor<Payment> {
+    Optional<Payment> findFirstByBookingBookingIdOrderByPaymentIdDesc(Long bookingId);
+
+    Optional<Payment> findFirstByBookingBookingIdAndMethodAndStatusOrderByPaymentIdDesc(
+            Long bookingId, Payment.Method method, Payment.Status status);
+
+    Optional<Payment> findByMerchantReference(String merchantReference);
+
+    boolean existsByBookingBookingIdAndStatusAndMerchantReferenceIsNotNull(Long bookingId, Payment.Status status);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Payment p join fetch p.booking b join fetch b.user where p.merchantReference = :merchantReference")
+    Optional<Payment> findByMerchantReferenceForUpdate(@Param("merchantReference") String merchantReference);
+
+    @Query("select coalesce(sum(p.amount), 0) from Payment p where p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS")
+    BigDecimal sumSuccessfulAmount();
+
+    @Query("select p.booking.user.userId, coalesce(sum(p.amount), 0) from Payment p where p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS and p.booking.user.userId in :userIds group by p.booking.user.userId")
+    List<Object[]> summarizeSuccessfulByUserIds(@Param("userIds") Collection<Long> userIds);
+
+    List<Payment> findByBookingUserUserIdOrderByPaymentTimeDesc(Long userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Payment p join fetch p.booking b join fetch b.user where p.paymentId = :id")
+    Optional<Payment> findByIdForUpdate(@Param("id") Long id);
+
+    long countByStatus(Payment.Status status);
+
+    @Query("select p.method, coalesce(sum(p.amount), 0), count(p) from Payment p where p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS group by p.method")
+    List<Object[]> summarizeSuccessfulByMethod();
+
+    @Query("select cast(p.paymentTime as date), coalesce(sum(p.amount), 0), count(p) from Payment p " +
+            "where p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS " +
+            "and p.paymentTime >= :from and p.paymentTime < :to " +
+            "group by cast(p.paymentTime as date) order by cast(p.paymentTime as date)")
+    List<Object[]> revenueByDay(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+}

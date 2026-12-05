@@ -1,0 +1,16 @@
+import { EditOutlined, ReloadOutlined, SafetyOutlined } from '@ant-design/icons';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button, Form, Input, message, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import dayjs from 'dayjs';
+import { useState } from 'react';
+import { api, type PageResponse } from '../../shared/api/client';
+
+type Setting={id:number;key:string;value:string;category:string;description?:string;sensitive:boolean;updatedAt:string;updatedByUserId?:number;version?:number};
+const categories=['GENERAL','BOOKING','FINANCE','NOTIFICATION','INTEGRATION'];
+export function SettingsPage(){
+  const qc=useQueryClient(),[q,setQ]=useState(''),[category,setCategory]=useState<string>(),[editing,setEditing]=useState<Setting>(),[form]=Form.useForm();
+  const list=useQuery({queryKey:['system-settings',q,category],queryFn:async()=>(await api.get<PageResponse<Setting>>('/api/admin/v1/settings',{params:{page:0,size:100,q:q||undefined,category}})).data});
+  const save=useMutation({mutationFn:(v:{value:string})=>api.put(`/api/admin/v1/settings/${editing?.id}`,{...v,version:editing?.version}),onSuccess:async()=>{message.success('Đã cập nhật cấu hình');setEditing(undefined);await qc.invalidateQueries({queryKey:['system-settings']});},onError:(e:any)=>message.error(e.response?.data?.detail||'Không thể cập nhật cấu hình')});
+  const edit=(s:Setting)=>{setEditing(s);form.setFieldsValue({value:s.value})};
+  return <><div className="page-heading"><div><Typography.Title level={2}>Cấu hình hệ thống</Typography.Title><Typography.Text type="secondary">Thiết lập vận hành tập trung; giá trị nhạy cảm luôn được che khi đọc</Typography.Text></div></div><Space className="toolbar" wrap><Input.Search allowClear placeholder="Khóa hoặc mô tả" onSearch={setQ} style={{width:300}}/><Select allowClear placeholder="Nhóm cấu hình" value={category} onChange={setCategory} options={categories.map(value=>({value,label:value}))} style={{width:190}}/><Button icon={<ReloadOutlined/>} onClick={()=>list.refetch()}>Làm mới</Button></Space><Table rowKey="id" loading={list.isLoading} dataSource={list.data?.content} pagination={false} columns={[{title:'Cấu hình',render:(_,s)=><><Typography.Text code>{s.key}</Typography.Text><br/><Typography.Text type="secondary">{s.description||'—'}</Typography.Text></>},{title:'Nhóm',dataIndex:'category',render:v=><Tag>{v}</Tag>},{title:'Giá trị',render:(_,s)=><Space>{s.sensitive&&<SafetyOutlined/>}<Typography.Text>{s.value}</Typography.Text></Space>},{title:'Cập nhật',dataIndex:'updatedAt',render:v=>dayjs(v).format('DD/MM/YYYY HH:mm')},{title:'Thao tác',width:130,render:(_,s)=><Button icon={<EditOutlined/>} onClick={()=>edit(s)}>Chỉnh sửa</Button>}]}/><Modal title={`Cập nhật · ${editing?.key??''}`} open={!!editing} onCancel={()=>setEditing(undefined)} okText="Lưu cấu hình" confirmLoading={save.isPending} onOk={()=>form.submit()}><Form form={form} layout="vertical" onFinish={v=>save.mutate(v)}><Form.Item name="value" label="Giá trị" rules={[{required:true}]} extra={editing?.sensitive?'Giá trị hiện tại đã được che. Nhập giá trị mới để thay đổi.':editing?.description}><Input.TextArea rows={4}/></Form.Item></Form></Modal></>;
+}

@@ -1,0 +1,13 @@
+package com.example.busbookingmanagement.presentation.rest.admin;
+import com.example.busbookingmanagement.application.common.PageQuery;import com.example.busbookingmanagement.application.dto.admin.*;import com.example.busbookingmanagement.application.dto.response.PageResponse;import com.example.busbookingmanagement.application.service.AdminOperationsService;import com.example.busbookingmanagement.domain.model.*;import jakarta.validation.Valid;import lombok.RequiredArgsConstructor;import org.springframework.security.access.prepost.PreAuthorize;import org.springframework.web.bind.annotation.*;
+@RestController @RequestMapping("/api/admin/v1/routes") @RequiredArgsConstructor
+public class AdminRouteController{
+ private final AdminOperationsService service;
+ @GetMapping @PreAuthorize("hasAuthority('route.read') or hasAnyRole('ADMIN','SUPER_ADMIN')") public PageResponse<AdminRouteResponse> routes(@RequestParam(required=false)String q,@RequestParam(required=false)Route.Status status,@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="20")int size,@RequestParam(defaultValue="routeId,desc")String sort){return PageResponse.from(service.routes(q,status,page(page,size,sort)));}
+ @PostMapping @PreAuthorize("hasAuthority('route.manage') or hasAnyRole('ADMIN','SUPER_ADMIN')") public AdminRouteResponse create(@Valid@RequestBody AdminRouteRequest r){return service.createRoute(r);}
+ @PutMapping("/{id}") @PreAuthorize("hasAuthority('route.manage') or hasAnyRole('ADMIN','SUPER_ADMIN')") public AdminRouteResponse update(@PathVariable Long id,@Valid@RequestBody AdminRouteRequest r){return service.updateRoute(id,r);}
+ @GetMapping("/stops") @PreAuthorize("hasAuthority('route.read') or hasAnyRole('ADMIN','SUPER_ADMIN')") public PageResponse<StopResponse> stops(@RequestParam(required=false)String q,@RequestParam(required=false)Stop.Status status,@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="20")int size,@RequestParam(defaultValue="stopId,desc")String sort){return PageResponse.from(service.stops(q,status,page(page,size,sort)));}
+ @PostMapping("/stops") @PreAuthorize("hasAuthority('route.manage') or hasAnyRole('ADMIN','SUPER_ADMIN')") public StopResponse createStop(@Valid@RequestBody StopRequest r){return service.createStop(r);}
+ @PutMapping("/stops/{id}") @PreAuthorize("hasAuthority('route.manage') or hasAnyRole('ADMIN','SUPER_ADMIN')") public StopResponse updateStop(@PathVariable Long id,@Valid@RequestBody StopRequest r){return service.updateStop(id,r);}
+ private PageQuery page(int p,int s,String sort){String[]x=sort.split(",",2);return new PageQuery(p,s,x[0],x.length<2||!"desc".equalsIgnoreCase(x[1]));}
+}

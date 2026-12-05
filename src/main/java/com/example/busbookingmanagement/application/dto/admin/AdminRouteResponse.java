@@ -1,0 +1,3 @@
+package com.example.busbookingmanagement.application.dto.admin;
+import com.example.busbookingmanagement.domain.model.Route;import java.time.LocalDate;import java.util.List;
+public record AdminRouteResponse(Long routeId,String code,String startPoint,String endPoint,Double distanceKm,Double basePrice,String estimatedTime,Route.Status status,Integer versionNumber,LocalDate effectiveFrom,LocalDate effectiveTo,List<RouteStopView> stops,Long rowVersion){public record RouteStopView(Long routeStopId,Long stopId,String stopCode,String stopName,Integer sequenceNumber,Integer dwellMinutes,Integer minutesFromOrigin,Boolean pickupAllowed,Boolean dropoffAllowed){}}
