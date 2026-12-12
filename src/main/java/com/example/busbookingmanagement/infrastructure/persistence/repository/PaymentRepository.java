@@ -63,9 +63,18 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
     @Query("select p.method, coalesce(sum(p.amount), 0), count(p) from Payment p where p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS group by p.method")
     List<Object[]> summarizeSuccessfulByMethod();
 
-    @Query("select cast(p.paymentTime as date), coalesce(sum(p.amount), 0), count(p) from Payment p " +
+    // VNPay callbacks store paymentTime in UTC. Counter payments store local time.
+    String REPORT_PAYMENT_TIME = """
+            case when p.method = com.example.busbookingmanagement.domain.model.Payment.Method.VNPAY
+                 then timestampadd(hour, 7, p.paymentTime) else p.paymentTime end
+            """;
+
+    // Use the same bound midnight for the filter and buckets so grouping follows the JDBC time mapping.
+    String REPORT_DAY_INDEX = "timestampdiff(day, :from, (" + REPORT_PAYMENT_TIME + "))";
+
+    @Query("select " + REPORT_DAY_INDEX + ", coalesce(sum(p.amount), 0), count(p) from Payment p " +
             "where p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS " +
-            "and p.paymentTime >= :from and p.paymentTime < :to " +
-            "group by cast(p.paymentTime as date) order by cast(p.paymentTime as date)")
+            "and (" + REPORT_PAYMENT_TIME + ") >= :from and (" + REPORT_PAYMENT_TIME + ") < :to " +
+            "group by " + REPORT_DAY_INDEX)
     List<Object[]> revenueByDay(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

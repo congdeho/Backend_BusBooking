@@ -30,6 +30,8 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, JpaSp
     // Find schedules for a given route where departureTime falls within a day
     List<Schedule> findByRoute_RouteIdAndDepartureTimeBetween(Long routeId, LocalDateTime start, LocalDateTime end);
     long countByStatusIn(List<Schedule.Status> statuses);
+    long countByStatusInAndDepartureTimeGreaterThanEqualAndDepartureTimeLessThan(
+            List<Schedule.Status> statuses, LocalDateTime from, LocalDateTime until);
     @Query("select count(s) > 0 from Schedule s where s.bus.busId=:busId and s.scheduleId<>:excludedId and s.status not in (com.example.busbookingmanagement.domain.model.Schedule.Status.CANCELLED,com.example.busbookingmanagement.domain.model.Schedule.Status.ARRIVED,com.example.busbookingmanagement.domain.model.Schedule.Status.COMPLETED) and s.departureTime < :arrival and s.arrivalTime > :departure")
     boolean hasBusConflict(@Param("busId")Long busId,@Param("excludedId")Long excludedId,@Param("departure")LocalDateTime departure,@Param("arrival")LocalDateTime arrival);
     @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select s from Schedule s where s.scheduleId=:id")

@@ -272,18 +272,19 @@ body { margin: 0; min-width: 320px; }
 .dashboard-row > .ant-col { min-width: 0; }
 .dashboard-card { min-width: 0; overflow: hidden; }
 .dashboard-card .ant-card-body { min-width: 0; overflow: hidden; }
-.dashboard-revenue-chart { width: 100%; min-width: 0; display: flex; align-items: flex-end; gap: clamp(0px, .25vw, 4px); min-height: 210px; overflow: hidden; }
-.dashboard-revenue-bar { min-width: 0; flex: 1 1 0; text-align: center; overflow: hidden; }
+.dashboard-heading { flex-wrap: wrap; }
+.dashboard-date-filter { display: grid; gap: 4px; max-width: 100%; }
+.dashboard-date-filter label { color: #42564c; font-weight: 600; }
+.dashboard-route-search { margin-bottom: 12px; max-width: 280px; }
+.dashboard-revenue-chart { width: 100%; min-width: 0; display: flex; align-items: flex-end; gap: clamp(0px, .25vw, 4px); min-height: 210px; overflow-x: auto; }
+.dashboard-revenue-bar { min-width: 28px; flex: 1 1 0; text-align: center; overflow: hidden; }
 .dashboard-revenue-bar > div { min-width: 0; }
 .dashboard-revenue-bar .revenue-transactions,
 .dashboard-revenue-bar .revenue-date { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-revenue-bar .revenue-transactions { color: #64748b; font-size: 11px; margin-bottom: 6px; }
 .dashboard-revenue-bar .revenue-date { color: #64748b; font-size: clamp(7px, .68vw, 10px); letter-spacing: -.25px; line-height: 1; margin-top: 6px; overflow: visible; text-overflow: clip; white-space: nowrap; transform: scaleX(.9); transform-origin: center; }
-.dashboard-performance-card .ant-table-wrapper,
-.dashboard-performance-card .ant-table-container,
-.dashboard-performance-card .ant-table-content { max-width: 100%; overflow-x: hidden !important; }
-.dashboard-performance-card .ant-table { table-layout: fixed; }
-.dashboard-performance-card .ant-table-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-performance-card .ant-table-wrapper { min-width: 0; max-width: 100%; }
+.dashboard-performance-card .ant-table-cell { overflow-wrap: anywhere; }
 
 .selected-table-row > td { background: #edf9f3 !important; cursor: pointer; }
 .permission-group { padding: 14px 16px; border: 1px solid #e2ece7; border-radius: 10px; background: #fbfdfc; }

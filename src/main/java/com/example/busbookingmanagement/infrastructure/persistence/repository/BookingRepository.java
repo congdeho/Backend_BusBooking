@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Collection;
 import java.util.Optional;
@@ -22,6 +23,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     boolean existsByPromotionPromotionId(Long promotionId);
     @Query("select b.user.userId, count(b), max(b.bookingDate) from Booking b where b.user.userId in :userIds and b.schedule.depot.depotId in :depotIds group by b.user.userId")
     List<Object[]> summarizeByUserAndDepotIds(@Param("userIds") Collection<Long> userIds, @Param("depotIds") Collection<Long> depotIds);
+
+    long countByBookingDateGreaterThanEqualAndBookingDateLessThan(LocalDateTime from, LocalDateTime until);
 
     long countByStatus(Booking.Status status);
     long countByScheduleScheduleIdAndStatusIn(Long tripId, Collection<Booking.Status> statuses);

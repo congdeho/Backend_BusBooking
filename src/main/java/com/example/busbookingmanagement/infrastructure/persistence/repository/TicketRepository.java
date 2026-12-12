@@ -9,10 +9,13 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.List;
 
 @Repository
 public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecificationExecutor<Ticket> {
+    long countByIssuedAtGreaterThanEqualAndIssuedAtLessThan(Instant from, Instant until);
+
     List<Ticket> findByBookingBookingId(Long bookingId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

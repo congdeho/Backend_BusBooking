@@ -106,6 +106,75 @@ class BusBookingManagementApplicationTests {
     @Autowired PaymentRepository paymentRows;
 
     @Test
+    void dashboardFiltersPaymentDaysAndTripDepartureDaysInclusively() throws Exception {
+        var inside = createCheckoutFixture(false);
+        var outside = createCheckoutFixture(false);
+        var day = LocalDateTime.parse("2032-02-29T00:00:00");
+        moveDashboardTrip(inside.tripId(), day);
+        moveDashboardTrip(outside.tripId(), day.plusDays(1));
+        var booking = bookingRepository.findById(inside.bookingId()).orElseThrow();
+        booking.setBookingDate(day);
+        bookingRepository.save(booking);
+        tickets.save(Ticket.builder().booking(booking)
+                .seat(inventoryService.list(inside.tripId()).stream()
+                        .map(seat -> seatRepository.getReferenceById(seat.seatId())).findFirst().orElseThrow())
+                .price(100000d).issuedAt(Instant.parse("2032-02-28T17:00:00Z")).status(Ticket.Status.ISSUED).build());
+
+        // VNPay stores UTC while the counter uses the local date.
+        saveDashboardPayment(booking, Payment.Method.VNPAY, day.minusHours(7), 100000);
+        saveDashboardPayment(booking, Payment.Method.CASH, day.plusHours(23), 20000);
+        saveDashboardPayment(booking, Payment.Method.VNPAY, day.plusHours(17), 90000);
+
+        String path = "/api/admin/v1/dashboard/";
+        String range = "?fromDate=2032-02-29&toDate=2032-02-29";
+        mvc.perform(get(path + "summary" + range).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalRevenue").value(120000))
+                .andExpect(jsonPath("$.totalBookings").value(1))
+                .andExpect(jsonPath("$.totalTickets").value(1))
+                .andExpect(jsonPath("$.activeTrips").value(1));
+        mvc.perform(get(path + "revenue?fromDate=2032-02-28&toDate=2032-02-29").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].transactions").value(0))
+                .andExpect(jsonPath("$[1].date").value("2032-02-29"))
+                .andExpect(jsonPath("$[1].transactions").value(2))
+                .andExpect(jsonPath("$[1].amount").value(120000));
+        mvc.perform(get(path + "occupancy" + range).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalSeats").value(1));
+        mvc.perform(get(path + "trip-performance" + range).with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].trips").value(1)).andExpect(jsonPath("$[0].totalSeats").value(1));
+    }
+
+    @Test
+    void dashboardValidatesDatesAndKeepsAdminAuthorization() throws Exception {
+        String path = "/api/admin/v1/dashboard/revenue";
+        for (String invalid : List.of("?fromDate=2032-02-29", "?fromDate=2032-02-30&toDate=2032-03-02",
+                "?fromDate=2032-03-02&toDate=2032-02-29", "?fromDate=2032-01-01&toDate=2032-04-01")) {
+            mvc.perform(get(path + invalid).with(user("admin").roles("ADMIN")))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(path + "?days=7").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(7));
+        String filtered = path + "?fromDate=2032-02-29&toDate=2032-02-29";
+        mvc.perform(get(filtered)).andExpect(status().is4xxClientError());
+        mvc.perform(get(filtered).with(user("customer").roles("CUSTOMER"))).andExpect(status().isForbidden());
+    }
+
+    private void moveDashboardTrip(long tripId, LocalDateTime departure) {
+        var trip = scheduleRepository.findById(tripId).orElseThrow();
+        trip.setDepartureTime(departure);
+        trip.setArrivalTime(departure.plusHours(1));
+        scheduleRepository.save(trip);
+    }
+
+    private void saveDashboardPayment(Booking booking, Payment.Method method, LocalDateTime at, long amount) {
+        paymentRows.save(Payment.builder().booking(booking).method(method).paymentTime(at)
+                .amount(java.math.BigDecimal.valueOf(amount)).status(Payment.Status.SUCCESS).build());
+    }
+
+    @Test
     void adminWebCanSendItsTraceAndIdempotencyHeaders() throws Exception {
         mvc.perform(options("/api/admin/v1/tickets/scan")
                         .header("Origin", "http://localhost:5173")

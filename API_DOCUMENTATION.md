@@ -325,10 +325,12 @@ POST/PUT/DELETE (ADMIN)
 
 15.9 Dashboard operations — `/api/admin/v1/dashboard`
 
-- `GET /summary`: permission `dashboard.read`; trả KPI doanh thu, booking, vé, chuyến hoạt động, xe và tài xế khả dụng bằng aggregate query.
-- `GET /revenue?days=14`: chuỗi doanh thu theo ngày; `days` được giới hạn từ 1 đến 90 và tự điền ngày không phát sinh bằng 0.
-- `GET /occupancy`: tổng ghế tồn kho theo chuyến, số ghế đã bán/đang giữ/bị chặn và tỷ lệ lấp đầy.
-- `GET /trip-performance`: tối đa 10 tuyến cùng số chuyến, ghế bán và tỷ lệ lấp đầy.
+- Quyền truy cập: `dashboard.read` hoặc vai trò `ADMIN`/`SUPER_ADMIN`, đồng thời có phạm vi toàn hệ thống.
+- `GET /summary`, `GET /revenue`, `GET /occupancy` và `GET /trip-performance` nhận tùy chọn `fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD`. Khoảng ngày bao gồm cả hai mốc theo giờ Việt Nam và tối đa 90 ngày. Trả `400` nếu thiếu một mốc, sai định dạng, đảo thứ tự hoặc vượt giới hạn.
+- `GET /summary`: lọc doanh thu theo ngày thanh toán, đơn theo ngày đặt, vé theo ngày phát hành và chuyến hoạt động theo ngày khởi hành. Xe và tài xế là số đang hoạt động hiện tại. Bỏ bộ lọc để lấy số liệu tổng.
+- `GET /revenue`: chuỗi doanh thu thành công và số giao dịch theo ngày, điền 0 cho ngày không phát sinh. Khi không truyền khoảng ngày, giữ tham số `days` với mặc định 14 và giới hạn 1–90 ngày gần nhất.
+- `GET /occupancy`: tổng ghế tồn kho, số ghế đã bán/đang giữ/bị chặn và tỷ lệ lấp đầy của các chuyến theo ngày khởi hành. Bỏ bộ lọc để lấy số liệu tổng.
+- `GET /trip-performance`: mã tuyến `routeId`, số chuyến có tồn kho ghế, số ghế và tỷ lệ lấp đầy theo tuyến, lọc bằng ngày khởi hành. Trả tất cả tuyến khớp khoảng ngày để sắp xếp toàn bộ ở giao diện. Giữ giới hạn 10 tuyến cho truy vấn không có khoảng ngày.
 - `GET /alerts`: cảnh báo giấy tờ xe, GPLX và chuyến thiếu tài nguyên; chỉ trả dữ liệu vận hành, không lộ thông tin nhạy cảm.
 
 
