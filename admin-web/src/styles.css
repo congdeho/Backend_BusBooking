@@ -166,9 +166,84 @@ body { margin: 0; min-width: 320px; }
 .trip-card .trip-actions .ant-btn { height: 34px; }
 .trip-sale-blockers { margin: 0 0 14px; padding-left: 20px; color: #8c3d22; }
 .trip-sale-blockers li + li { margin-top: 6px; }
+.ticket-filters .ticket-trip-filter { flex: 1.5 1 300px; min-width: 0; }
+.ticket-desktop .ant-table-cell { padding-inline: 10px; }
+.ticket-cards { display: none; }
+.ticket-card { display: grid; gap: 10px; overflow-wrap: anywhere; }
+.ticket-card-header, .ticket-card-footer { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ticket-card-header > .ops-cell { flex: 1 1 160px; }
+.ticket-card-details { display: grid; gap: 8px; padding-block: 8px; border-block: 1px solid #ecf1ef; }
+.ticket-card-footer { align-items: center; }
+.finance-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.finance-metric {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #e1ebe5;
+  border-radius: 10px;
+  background: #fbfdfc;
+}
+.finance-metric-net { border-color: #bedfcd; background: #edf8f1; }
+.finance-metric dt { color: #4b6659; font-size: 13px; font-weight: 600; }
+.finance-metric dd {
+  margin: 0;
+  overflow-x: auto;
+  color: #203b30;
+  font-size: clamp(16px, 2.2cqi, 26px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.finance-metric-net dd { color: #146847; }
+.finance-summary-error { margin-bottom: 12px; }
+.finance-tabs { margin-top: 16px; }
+.finance-toolbar .finance-refund-filter { flex-basis: 200px; }
+.finance-table .ant-table-cell { padding: 11px 10px; }
+.finance-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.finance-cards { display: none; }
+.finance-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #dfeae3;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.finance-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.finance-card dt { margin-bottom: 4px; color: #5b7065; font-size: 12px; }
+.finance-card dd { margin: 0; }
+.finance-card-wide { grid-column: 1 / -1; }
+@container (max-width: 900px) {
+  .finance-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .finance-metric { grid-column: span 2; }
+  .finance-metric:nth-last-child(-n + 2) { grid-column: span 3; }
+  .finance-table { display: none; }
+  .finance-cards { display: grid; gap: 9px; }
+}
+@container (max-width: 540px) {
+  .finance-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .finance-metric, .finance-metric:nth-last-child(-n + 2) { grid-column: auto; }
+  .finance-metric:last-child { grid-column: 1 / -1; }
+  .finance-toolbar .ops-search { flex-basis: 100%; }
+}
+@container (max-width: 340px) {
+  .finance-metric { padding: 10px; }
+  .finance-card dl { grid-template-columns: minmax(0, 1fr); }
+}
 @container (max-width: 780px) {
   .trip-desktop { display: none; }
   .trip-cards { display: grid; gap: 9px; }
+}
+@container (max-width: 900px) {
+  .ticket-desktop { display: none; }
+  .ticket-cards { display: grid; gap: 9px; }
 }
 @container (max-width: 350px) {
   .trip-card-header, .trip-card-details { grid-template-columns: minmax(0, 1fr); }

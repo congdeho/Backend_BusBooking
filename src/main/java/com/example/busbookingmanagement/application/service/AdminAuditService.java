@@ -18,6 +18,7 @@ public class AdminAuditService {
     @Transactional(readOnly = true)
     public PageResult<AuditLogResponse> search(String action, String resourceType, Long actorUserId,
                                                Instant from, Instant to, PageQuery query) {
+        AdminDepotAccess.requireGlobal();
         var result = auditPort.search(action, resourceType, actorUserId, from, to, query);
         var content = result.content().stream().map(log -> new AuditLogResponse(log.getAuditLogId(), log.getActorUserId(),
                 log.getAction(), log.getResourceType(), log.getResourceId(), log.getTraceId(), log.getDetails(), log.getOccurredAt())).toList();

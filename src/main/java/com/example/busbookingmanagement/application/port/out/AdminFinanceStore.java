@@ -9,7 +9,8 @@ public interface AdminFinanceStore {
     PageResult<Payment> searchPayments(String query, Payment.Status status, Payment.Method method, PageQuery pageQuery);
     PageResult<Refund> searchRefunds(Refund.Status status, PageQuery pageQuery);
     Optional<Payment> lockPayment(Long id);
-    Optional<Refund> findRefund(Long id);
+    Optional<Long> findCancellationBookingId(Long refundId);
+    Optional<Refund> lockRefund(Long id);
     Refund saveRefund(Refund refund);
     BigDecimal committedRefundAmount(Long paymentId);
     BigDecimal successfulRevenue();

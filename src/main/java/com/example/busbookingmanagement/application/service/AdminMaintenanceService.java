@@ -28,6 +28,7 @@ public class AdminMaintenanceService {
     @Transactional
     public MaintenanceWorkOrderResponse create(MaintenanceWorkOrderRequest r) {
         Bus bus=fleetStore.find(r.busId()).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy xe"));
+        AdminDepotAccess.require(bus.getCurrentDepot());
         Vendor vendor=r.vendorId()==null?null:store.findVendor(r.vendorId()).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy nhà cung cấp"));
         String code="MWO-"+LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)+"-"+UUID.randomUUID().toString().substring(0,8).toUpperCase();
         var saved=store.save(MaintenanceWorkOrder.builder().code(code).bus(bus).vendor(vendor).type(r.type()).status(MaintenanceWorkOrder.Status.DRAFT)
@@ -38,6 +39,7 @@ public class AdminMaintenanceService {
     @Transactional
     public MaintenanceWorkOrderResponse transition(Long id, MaintenanceWorkOrder.Status target, String reason) {
         var order=store.find(id).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy phiếu bảo trì"));
+        AdminDepotAccess.require(order.getBus().getCurrentDepot());
         if (!allowed(order.getStatus(),target)) throw new ConflictException("Không thể chuyển từ "+order.getStatus()+" sang "+target);
         Instant now=Instant.now();
         if(target==MaintenanceWorkOrder.Status.IN_PROGRESS){ order.setStartedAt(now); order.getBus().setStatus(BusStatus.MAINTENANCE); fleetStore.save(order.getBus()); }

@@ -1,5 +1,6 @@
 package com.example.busbookingmanagement.infrastructure.security;
 
+import com.example.busbookingmanagement.application.service.AdminDepotAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.context.annotation.Bean;
@@ -67,7 +68,17 @@ public class SecurityConfig {
 
                         .requestMatchers("/api/payments/**").authenticated()
                         // admin-only endpoints
-                        .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "OPERATIONS_MANAGER", "DEPOT_MANAGER", "DISPATCHER", "CASHIER", "ACCOUNTANT", "CUSTOMER_SUPPORT", "FLEET_MAINTENANCE", "AUDITOR")
+                        .requestMatchers("/api/admin/overview", "/api/admin/bookings").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers("/api/admin/**").hasAnyAuthority(AdminDepotAccess.CONSOLE,
+                                "ROLE_ADMIN", "ROLE_SUPER_ADMIN", "ROLE_OPERATIONS_MANAGER", "ROLE_DEPOT_MANAGER",
+                                "ROLE_DISPATCHER", "ROLE_CASHIER", "ROLE_ACCOUNTANT", "ROLE_CUSTOMER_SUPPORT",
+                                "ROLE_FLEET_MAINTENANCE", "ROLE_AUDITOR")
+                        // Legacy admin CRUD has separate URLs from the authenticated customer profile.
+                        .requestMatchers("/api/users/**", "/api/roles/**", "/api/drivers/**")
+                            .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        .requestMatchers("/api/routes/**", "/api/buses/**", "/api/schedules/**",
+                                "/api/seats/**", "/api/promotions/**")
+                            .hasAnyRole("ADMIN", "SUPER_ADMIN")
                         // everything else requires authentication
                         .anyRequest().authenticated()
                 )

@@ -1,0 +1,1 @@
+ALTER TABLE refunds ADD COLUMN booking_cancellation BOOLEAN NOT NULL DEFAULT FALSE;

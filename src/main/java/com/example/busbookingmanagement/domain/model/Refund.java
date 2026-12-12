@@ -21,6 +21,8 @@ public class Refund {
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 30)
     @Builder.Default private Status status = Status.REQUESTED;
     private Long requestedByUserId;
+    @Column(nullable = false)
+    private boolean bookingCancellation;
     private Long decidedByUserId;
     @Column(length = 500) private String decisionNote;
     @Builder.Default private Instant requestedAt = Instant.now();

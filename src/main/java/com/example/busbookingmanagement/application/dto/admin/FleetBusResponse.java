@@ -8,4 +8,4 @@ public record FleetBusResponse(Long busId, String licensePlate, String busType, 
                                Integer manufactureYear, Integer totalSeats, Long driverId, String driverName,
                                Long depotId, String depotName, Long odometerKm, LocalDate registrationExpiry,
                                LocalDate inspectionExpiry, LocalDate insuranceExpiry, BusStatus status,
-                               List<String> alerts, Long version) { }
+                               List<String> alerts, Long version, List<String> seatNumbers) { }

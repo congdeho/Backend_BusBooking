@@ -16,10 +16,10 @@ Bộ dữ liệu có chi nhánh, bến, xe, ghế, tài xế, lịch làm việc
 
 ## Làm mới lịch chuyến
 
-Chạy lệnh này tại thư mục backend để tạo các chuyến mở bán cho bảy ngày tới theo giờ Việt Nam, bắt đầu từ ngày mai.
+Chạy lệnh này tại thư mục backend sau khi nạp bộ SQL demo. Script tạo khoảng 10 chuyến mở bán cho mỗi chiều tuyến, từ hôm nay đến 7 ngày sau theo giờ Việt Nam.
 
 ```bash
 docker compose exec -T mysql sh -c 'exec mysql --table --default-character-set=utf8mb4 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < scripts/demo/refresh-demo-schedules.sql
 ```
 
-Script giữ các chuyến có đơn đặt vé hoặc lịch sử giữ ghế. Chạy lại trong cùng ngày dùng lại các mã chuyến đã tạo.
+Mỗi chuyến mới có 16 ghế và tài xế được phân công. Mã chuyến gắn với ngày khởi hành và chiều tuyến, nên lần chạy sau dùng lại các chuyến còn trong khoảng ngày và bổ sung các ngày mới. Các chuyến và đơn hiện có được giữ nguyên.

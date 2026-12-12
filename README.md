@@ -17,7 +17,7 @@ docker compose up -d --wait mysql mailpit
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=mysql-demo
 ```
 
-Khi backend đã khởi động và Flyway áp dụng hết migrations đến V15, dừng backend bằng Ctrl+C. Nạp dữ liệu rồi chạy lại để backend tạo mã QR có chữ ký cho vé mẫu.
+Khi backend đã khởi động và Flyway áp dụng migrations đến V17, dừng backend bằng Ctrl+C. Nạp dữ liệu rồi chạy lại để backend tạo mã QR có chữ ký cho vé mẫu.
 
 ```bash
 bash scripts/demo/load-mysql-demo.sh

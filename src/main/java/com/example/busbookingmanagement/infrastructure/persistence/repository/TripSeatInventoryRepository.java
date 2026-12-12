@@ -7,8 +7,8 @@ public interface TripSeatInventoryRepository extends JpaRepository<TripSeatInven
  long countByScheduleScheduleIdAndStatus(Long scheduleId,TripSeatInventory.Status status);
  @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select i from TripSeatInventory i where i.schedule.scheduleId=:tripId and i.seat.seatId in :seatIds order by i.seat.seatId")
  List<TripSeatInventory> lockByTripAndSeatIds(@Param("tripId")Long tripId,@Param("seatIds")Collection<Long> seatIds);
- @Modifying(clearAutomatically=true,flushAutomatically=true) @Query("update TripSeatInventory i set i.status=com.example.busbookingmanagement.domain.model.TripSeatInventory.Status.AVAILABLE,i.holdToken=null,i.holdExpiresAt=null where i.status=com.example.busbookingmanagement.domain.model.TripSeatInventory.Status.HELD and i.holdExpiresAt<:now")
- int releaseExpired(@Param("now")Instant now);
+ @Modifying(flushAutomatically=true) @Query("update TripSeatInventory i set i.status=com.example.busbookingmanagement.domain.model.TripSeatInventory.Status.AVAILABLE,i.holdToken=null,i.holdExpiresAt=null where i.status=com.example.busbookingmanagement.domain.model.TripSeatInventory.Status.HELD and i.schedule.scheduleId=:tripId and i.holdExpiresAt<:now")
+ int releaseExpired(@Param("tripId") Long tripId, @Param("now")Instant now);
  @Query("select count(i), " +
         "coalesce(sum(case when i.status=com.example.busbookingmanagement.domain.model.TripSeatInventory.Status.BOOKED then 1 else 0 end),0), " +
         "coalesce(sum(case when i.status=com.example.busbookingmanagement.domain.model.TripSeatInventory.Status.HELD then 1 else 0 end),0), " +

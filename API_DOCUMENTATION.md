@@ -187,7 +187,14 @@ POST/PUT/DELETE (ADMIN)
 
 9.2 GET /api/bookings — chỉ quản trị viên.
 9.3 GET /api/bookings/{id}, GET /api/bookings/{id}/details, GET /api/bookings/user/{userId} — chủ booking/tài khoản hoặc quản trị viên.
-9.4 DELETE /api/bookings/{id} — hủy logic theo trạng thái; booking đang chờ kết quả VNPay phải được đối soát trước khi giải phóng.
+9.4 DELETE /api/bookings/{id} — tương thích với bước dọn đơn checkout của chủ đơn hoặc quản trị viên. Chỉ nhả ghế và chuyển sang `EXPIRED` đối với đơn `PENDING` chưa thu tiền và chưa có giao dịch VNPay đang chờ xác nhận. Gọi lại trên đơn `EXPIRED` trả `204`. Các trường hợp còn lại trả `409`.
+
+9.5 POST /api/bookings/{id}/cancellation-request
+
+- Chủ đơn gửi `{ "reason": "..." }` có nội dung tối đa 255 ký tự. Đơn phải đã xác nhận, có một giao dịch VNPay thành công, chưa có khách lên xe hoặc vé đã sử dụng và còn ít nhất 24 giờ trước giờ khởi hành. Giao dịch còn chờ xác nhận, đang hoàn tiền hoặc đã hoàn đủ thì trả `409`.
+- Trả `200` cùng `id`, `status`, `amount`, `requestedAt` và `rejectionNote` khi bị từ chối. Gửi lại cùng đơn đang xử lý hoặc đã hoàn trả về yêu cầu hiện có.
+- `GET /api/bookings/{id}/details` trả `bookingCode`, `meta.canRequestCancellation` và `cancellationRequest`. Mã QR tạm dừng sau khi yêu cầu được duyệt.
+- Chi tiết đơn trả trạng thái chuyến ở `schedule.status` và trạng thái từng vé, `ticketCode`, `boardedAt` nếu có lần xác nhận lên xe. Chỉ trả ảnh QR của vé chờ lên xe thuộc đơn đã xác nhận và chuyến còn hiệu lực.
 
 
 === 10) PAYMENTS ===
@@ -242,7 +249,9 @@ POST/PUT/DELETE (ADMIN)
 - GET /api/admin/overview (ADMIN) — thống kê tổng quát: tổng users/bookings/payments/tickets/buses, recent bookings/payments/users, revenue series, top schedules
 - GET /api/admin/bookings (ADMIN)
 - CRUD endpoints cho quản trị: buses/drivers/routes/schedules/users/promotions
-- Security: `SecurityConfig` hiện yêu cầu `.requestMatchers("/api/admin/**").hasRole("ADMIN")` — tức principal cần authority `ROLE_ADMIN` (hệ thống cấp cả `ROLE_ADMIN` và `ADMIN` khi xác thực JWT)
+- Security: `/api/admin/v1/**` yêu cầu tài khoản nhân viên đang hoạt động hoặc vai trò nhân viên tích hợp. Hồ sơ nhân viên đang hoạt động có thể dùng vai trò tự tạo. Các endpoint kiểm tra quyền nghiệp vụ theo từng thao tác.
+- API quản lý tài khoản, vai trò và CRUD quản trị cũ yêu cầu `ADMIN` hoặc `SUPER_ADMIN`. Khách dùng `/api/auth/profile` để quản lý hồ sơ của mình.
+- Phạm vi bãi được nạp từ cơ sở dữ liệu mỗi lần xác thực: các truy vấn chuyến, đơn, vé, tồn kho, bãi, đội xe, tài xế và bảo trì lọc theo bãi trước khi phân trang. Các thao tác theo ID kiểm tra bãi của tài nguyên. Mục tổng hợp toàn hệ thống như Dashboard, Tài chính, Báo cáo, Nhật ký, Cấu hình và RBAC cần phạm vi toàn hệ thống. Các báo cáo lịch sử giao dịch trong CRM lọc theo bãi của chuyến. Admin toàn hệ thống tiếp tục truy cập xuyên bãi.
 
 15.1 Customer CRM — `/api/admin/v1/customers`
 
@@ -259,21 +268,27 @@ POST/PUT/DELETE (ADMIN)
 
 15.2 Trip status — `/api/admin/v1/trips/{id}/status`
 
-- `POST /api/admin/v1/trips/{id}/status`: body `{ "status": "BOARDING", "reason": "..." }`; yêu cầu `trip.update`/`trip.cancel` hoặc role `ADMIN`/`SUPER_ADMIN` theo chính sách hiện tại.
+- `POST /api/admin/v1/trips/{id}/status`: body `{ "status": "BOARDING", "reason": "..." }`; yêu cầu `trip.cancel` nếu chuyển sang `CANCELLED`, `trip.update` cho các chuyển trạng thái khác, hoặc vai trò `ADMIN`/`SUPER_ADMIN`.
 - Luồng bình thường: `DRAFT → OPEN_FOR_SALE → BOARDING → DEPARTED → ARRIVED`.
 - Cho phép hoàn tác `BOARDING → OPEN_FOR_SALE` khi chưa có vé ở trạng thái `BOARDED` hoặc `USED`; hoàn tác bắt buộc có `reason` và được ghi audit cùng trạng thái trước/sau.
-- Chuyển sang `CANCELLED` vẫn bắt buộc có `reason`. Request dùng DTO có validation; status thiếu hoặc không hợp lệ trả RFC 7807.
+- `GET /api/admin/v1/trips/{id}/cancellation-impact`: cùng quyền hủy chuyến, trả `tripId`, `activeBookings`, `unsettledPayments`, `boardedPassengers`, `cancellableStatus`.
+- Hủy chuyến cần `reason` tối đa 255 ký tự. Còn đơn chờ thanh toán/đã xác nhận, giao dịch cần đối soát hoặc hoàn tiền, hay đã có hành khách lên xe thì trả 409. Xử lý từng đơn trước, sau đó hủy chuyến để nhả các lượt giữ ghế còn lại.
+- `POST /api/admin/v1/bookings/{id}/cancel`: quyền `booking.manage` hoặc quản trị, body `{ "reason": "..." }` tối đa 255 ký tự. Đơn đang có xác nhận VNPay chờ, vé đã lên xe/đã sử dụng hoặc chuyến đã khởi hành bị chặn. Đơn đã thu tiền cần hoàn đủ và ghi nhận hoàn tiền trước khi hủy. Hủy và vô hiệu QR, trả ghế, ghi lịch sử diễn ra cùng giao dịch. Email thông báo được gửi sau commit theo cấu hình SMTP.
+- `GET /api/admin/v1/finance/refunds` hiển thị yêu cầu từ khách cùng các hồ sơ hoàn tiền, trường `bookingCancellation` phân biệt yêu cầu hủy vé. `POST /api/admin/v1/finance/refunds/{id}/status` duyệt hoặc từ chối với quyền `finance.refund`, `ticket.refund` hoặc quản trị viên có phạm vi toàn hệ thống. Yêu cầu đã duyệt tạm khóa quét và cấp lại QR. Sau khi hoàn tiền ngoài hệ thống, ghi nhận `COMPLETED` để đồng thời hủy đơn, vô hiệu hóa vé và trả ghế. Quy trình hoàn tiền do nhân viên tự tạo giữ cách xử lý hiện tại.
+- `POST /api/admin/v1/fleet/buses` tạo sơ đồ ghế vật lý theo `totalSeats` và trả thêm `seatNumbers`. `PUT` bổ sung sơ đồ cho xe cũ chưa có ghế. Khi đã có sơ đồ, việc sửa hồ sơ giữ nguyên ghế và sức chứa.
+- `GET /api/admin/v1/trips/{id}/seat-inventory` trả bản xem trước của xe hiện tại khi chuyến là `DRAFT` và chưa tạo tồn kho. Mở bán kiểm tra ghế thuộc xe và có ghế khả dụng. Giữ ghế chỉ hỗ trợ chuyến mở bán hoặc đang đón khách.
 
 15.3 Staff RBAC — `/api/admin/v1/rbac`
 
 - `GET /api/admin/v1/rbac/staff`: permission `rbac.read`; query `page`, `size`, `sort`, `q`, `status`; trả danh sách nhân viên có phân trang cùng toàn bộ role hiện được gán. Tài khoản chỉ có role `CUSTOMER` không xuất hiện trong danh sách này.
-- `POST /api/admin/v1/rbac/staff`: permission `rbac.manage`; tạo đồng thời tài khoản, hồ sơ nhân viên, vai trò và phạm vi bãi. Body gồm `fullName`, `email`, `phone`, `password` tạm thời, `employeeCode`, `jobTitle`, `primaryDepotId`, `depotIds`, `roleIds`; trả `201`. Email và mã nhân viên phải duy nhất, mật khẩu được băm trước khi lưu, không cho gán role `CUSTOMER`, và chỉ bãi `ACTIVE` mới được dùng.
+- `POST /api/admin/v1/rbac/staff`: vai trò `ADMIN` hoặc `SUPER_ADMIN`; tạo đồng thời tài khoản, hồ sơ nhân viên, vai trò và phạm vi bãi. Body gồm `fullName`, `email`, `phone`, `password` tạm thời, `employeeCode`, `jobTitle`, `primaryDepotId`, `depotIds`, `roleIds`; trả `201`. Email và mã nhân viên phải duy nhất, mật khẩu được băm trước khi lưu, không cho gán role `CUSTOMER`, và chỉ bãi `ACTIVE` mới được dùng.
 - `GET /api/admin/v1/rbac/roles`: permission `rbac.read`; trả danh sách vai trò và permission code.
 - `GET /api/admin/v1/rbac/permissions`: permission `rbac.read`; trả danh mục permission đang hoạt động.
-- `POST /api/admin/v1/rbac/roles`: permission `rbac.manage`; tạo vai trò mới với body `{ "roleName": "SALES_SUPERVISOR", "description": "Giám sát bán vé", "permissionCodes": ["booking.read"] }`, trả `201`. `roleName` phải duy nhất và chỉ gồm chữ in hoa, số, dấu gạch dưới.
-- `PUT /api/admin/v1/rbac/users/{userId}/roles`: permission `rbac.manage`; body `{ "roleIds": [1, 2] }`; danh sách không được rỗng và thay thế toàn bộ vai trò hiện tại của nhân viên.
-- `PUT /api/admin/v1/rbac/roles/{roleId}/permissions`: permission `rbac.manage`; body `{ "permissionCodes": ["trip.read", "trip.update"] }`; thay thế permission của vai trò và ghi audit.
-- Quyền của `SUPER_ADMIN` không thể bị giảm qua API; mọi lần tạo vai trò hoặc thay đổi quyền đều được ghi audit.
+- `POST /api/admin/v1/rbac/roles`: vai trò `ADMIN` hoặc `SUPER_ADMIN`; tạo vai trò mới với body `{ "roleName": "SALES_SUPERVISOR", "description": "Giám sát bán vé", "permissionCodes": ["booking.read"] }`, trả `201`. `roleName` phải duy nhất và chỉ gồm chữ in hoa, số, dấu gạch dưới.
+- `PUT /api/admin/v1/rbac/users/{userId}/roles`: vai trò `ADMIN` hoặc `SUPER_ADMIN`; body `{ "roleIds": [1, 2] }`; danh sách không được rỗng và thay thế toàn bộ vai trò hiện tại của nhân viên.
+- `PUT /api/admin/v1/rbac/roles/{roleId}/permissions`: vai trò `ADMIN` hoặc `SUPER_ADMIN`; body `{ "permissionCodes": ["trip.read", "trip.update"] }`; thay thế permission của vai trò và ghi audit.
+- Đổi vai trò và quyền cần `ADMIN` hoặc `SUPER_ADMIN`. Chỉ `SUPER_ADMIN` được gán vai trò quản trị tối cao. Tiền tố `ROLE_` được dành riêng. Mọi lần tạo vai trò hoặc thay đổi quyền đều được ghi audit.
+- Migration V16 áp ma trận quyền riêng cho vai trò tích hợp. Thu ngân, điều độ và hỗ trợ không được cấp quyền quản lý phân quyền hoặc hoàn tiền trong ma trận mặc định. Vai trò tự tạo và quan hệ gán vai trò được giữ lại.
 
 15.4 Audit log — `/api/admin/v1/audit-logs`
 
@@ -316,6 +331,16 @@ POST/PUT/DELETE (ADMIN)
 - `GET /trip-performance`: tối đa 10 tuyến cùng số chuyến, ghế bán và tỷ lệ lấp đầy.
 - `GET /alerts`: cảnh báo giấy tờ xe, GPLX và chuyến thiếu tài nguyên; chỉ trả dữ liệu vận hành, không lộ thông tin nhạy cảm.
 
+
+15.10 Quét vé lên xe và hoàn tất vé theo chuyến — `/api/admin/v1/tickets`
+
+- Cả hai thao tác yêu cầu JWT nhân viên có quyền `ticket.scan` hoặc vai trò `ADMIN`/`SUPER_ADMIN`.
+- `GET /api/admin/v1/tickets/boarding-trips`: trả mã chuyến, tuyến, biển số, giờ khởi hành và cửa đón của các chuyến đang đón khách hoặc đã khởi hành.
+- `GET /api/admin/v1/tickets`: quyền `ticket.read` hoặc vai trò quản trị. Mỗi vé có thông tin `trip` và cờ `canRotateQr`.
+- `POST /api/admin/v1/tickets/scan`: header `Idempotency-Key`, body `{ "qrPayload": "...", "action": "BOARD", "tripId": 12 }`. `BOARD` yêu cầu mã chuyến đã chọn. Vé của chuyến khác trả 409; vé hợp lệ chuyển sang `BOARDED` khi đơn đã xác nhận và chuyến đang đón khách hoặc đã khởi hành. Kết quả kèm thông tin `trip`. Hai thao tác tương thích `CHECK_IN` và `USE` không bắt buộc gửi `tripId`.
+- Quét lại vé `BOARDED` bằng khóa mới trả `alreadyBoarded: true` và `scannedAt` của lần xác nhận đầu nếu có. Gửi lại cùng khóa, vé, thao tác và chuyến trả `replayed: true`. Hai trường hợp đều giữ nguyên dữ liệu lên xe. Vé đã hoàn tất chuyến trả `409` khi thực hiện `BOARD` mới.
+- `POST /api/admin/v1/tickets/{id}/reissue`: quyền `ticket.issue` hoặc vai trò quản trị. Đổi mã QR và vô hiệu mã cũ cho vé chưa lên xe, đơn đã xác nhận, chuyến chưa kết thúc đón khách. Giữ nguyên đặt vé và trạng thái vé.
+- `POST /api/admin/v1/tickets/trips/{tripId}/complete`: không cần body. Khi chuyến ở trạng thái `ARRIVED` hoặc `COMPLETED`, chuyển các vé `BOARDED` của chuyến đó sang `USED`, ghi lịch sử cho từng vé và trả `{ "tripId": 12, "completedTickets": 8 }`. Gọi lại trả số vé mới hoàn tất bằng 0 nếu không còn vé `BOARDED`. Chuyến chưa đến nơi trả 409, chuyến không tồn tại trả 404.
 
 === 16) SWAGGER / OPENAPI ===
 - OpenAPI JSON: `GET /v3/api-docs`

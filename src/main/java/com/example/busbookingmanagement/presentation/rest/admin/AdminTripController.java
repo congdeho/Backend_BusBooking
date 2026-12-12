@@ -7,9 +7,13 @@ public class AdminTripController{
  @GetMapping("/{id}") @PreAuthorize("hasAuthority('trip.read') or hasAnyRole('ADMIN','SUPER_ADMIN')") public AdminTripResponse get(@PathVariable Long id){return service.trip(id);}
  @PostMapping @PreAuthorize("hasAuthority('trip.create') or hasAnyRole('ADMIN','SUPER_ADMIN')") public AdminTripResponse create(@Valid@RequestBody AdminTripRequest r){return service.createTrip(r);}
  @PutMapping("/{id}") @PreAuthorize("hasAuthority('trip.update') or hasAnyRole('ADMIN','SUPER_ADMIN')") public AdminTripResponse update(@PathVariable Long id,@Valid@RequestBody AdminTripRequest r){return service.updateTrip(id,r);}
- @PostMapping("/{id}/status") @PreAuthorize("hasAuthority('trip.update') or hasAuthority('trip.cancel') or hasAnyRole('ADMIN','SUPER_ADMIN')") public AdminTripResponse status(@PathVariable Long id,@Valid@RequestBody TripStatusRequest request){return service.transition(id,request.status(),request.reason());}
+ @PostMapping("/{id}/status") @PreAuthorize("hasAnyRole('ADMIN','SUPER_ADMIN') or (#request.status().name() == 'CANCELLED' ? hasAuthority('trip.cancel') : hasAuthority('trip.update'))") public AdminTripResponse status(@PathVariable Long id,@Valid@RequestBody TripStatusRequest request){return service.transition(id,request.status(),request.reason());}
+ @io.swagger.v3.oas.annotations.Operation(summary = "Xem các điều kiện chặn hủy chuyến")
+ @GetMapping("/{id}/cancellation-impact")
+ @PreAuthorize("hasAuthority('trip.cancel') or hasAnyRole('ADMIN','SUPER_ADMIN')")
+ public TripCancellationImpact cancellationImpact(@PathVariable Long id){return service.cancellationImpact(id);}
  @PostMapping("/{id}/crew") @PreAuthorize("hasAuthority('trip.update') or hasAnyRole('ADMIN','SUPER_ADMIN')") public AdminTripResponse crew(@PathVariable Long id,@Valid@RequestBody TripCrewRequest r){return service.assignCrew(id,r);}
- @GetMapping("/{id}/seat-inventory") @PreAuthorize("hasAuthority('trip.inventory.read') or hasAnyRole('ADMIN','SUPER_ADMIN')") public java.util.List<TripSeatInventoryResponse> inventory(@PathVariable Long id){return inventory.list(id);}
+ @GetMapping("/{id}/seat-inventory") @PreAuthorize("hasAuthority('trip.inventory.read') or hasAnyRole('ADMIN','SUPER_ADMIN')") public java.util.List<TripSeatInventoryResponse> inventory(@PathVariable Long id){return inventory.adminList(id);}
  @PostMapping("/{id}/seat-inventory/holds") @PreAuthorize("hasAuthority('trip.inventory.manage') or hasAnyRole('ADMIN','SUPER_ADMIN')") public SeatHoldResponse hold(@PathVariable Long id,@Valid@RequestBody SeatHoldRequest r){return inventory.hold(id,r);}
  @DeleteMapping("/{id}/seat-inventory/holds/{token}") @PreAuthorize("hasAuthority('trip.inventory.manage') or hasAnyRole('ADMIN','SUPER_ADMIN')") public void release(@PathVariable Long id,@PathVariable String token){inventory.release(id,token);}
  @GetMapping("/{id}/manifest") @PreAuthorize("hasAuthority('trip.manifest.read') or hasAnyRole('ADMIN','SUPER_ADMIN')") public java.util.List<ManifestPassengerResponse> manifest(@PathVariable Long id){return tickets.manifest(id);}

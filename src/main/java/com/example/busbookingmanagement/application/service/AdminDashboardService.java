@@ -16,6 +16,7 @@ public class AdminDashboardService {
 
     @Transactional(readOnly = true)
     public AdminDashboardSummary summary() {
+        AdminDepotAccess.requireGlobal();
         var value = dashboard.summary();
         return new AdminDashboardSummary(value.revenue(), value.bookings(), value.tickets(), value.activeTrips(),
                 value.availableBuses(), value.availableDrivers());
@@ -23,6 +24,7 @@ public class AdminDashboardService {
 
     @Transactional(readOnly = true)
     public List<AdminDashboardDetail.RevenuePoint> revenue(int days) {
+        AdminDepotAccess.requireGlobal();
         int safeDays = Math.max(1, Math.min(days, 90));
         return dashboard.revenue(safeDays).stream()
                 .map(x -> new AdminDashboardDetail.RevenuePoint(x.date(), x.amount(), x.transactions())).toList();
@@ -30,6 +32,7 @@ public class AdminDashboardService {
 
     @Transactional(readOnly = true)
     public AdminDashboardDetail.Occupancy occupancy() {
+        AdminDepotAccess.requireGlobal();
         var value = dashboard.occupancy();
         var rate = value.totalSeats() == 0 ? java.math.BigDecimal.ZERO
                 : java.math.BigDecimal.valueOf(value.bookedSeats()).multiply(java.math.BigDecimal.valueOf(100))
@@ -39,6 +42,7 @@ public class AdminDashboardService {
 
     @Transactional(readOnly = true)
     public List<AdminDashboardDetail.TripPerformance> tripPerformance() {
+        AdminDepotAccess.requireGlobal();
         return dashboard.tripPerformance().stream().map(x -> {
             var rate = x.totalSeats() == 0 ? java.math.BigDecimal.ZERO
                     : java.math.BigDecimal.valueOf(x.bookedSeats()).multiply(java.math.BigDecimal.valueOf(100))
@@ -49,6 +53,7 @@ public class AdminDashboardService {
 
     @Transactional(readOnly = true)
     public AdminDashboardDetail.Alerts alerts() {
+        AdminDepotAccess.requireGlobal();
         var content = dashboard.alerts().stream().map(x -> new AdminDashboardDetail.Alert(x.type(), x.severity(), x.title(),
                 x.detail(), x.resourceType(), x.resourceId())).toList();
         return new AdminDashboardDetail.Alerts(content, content.size());

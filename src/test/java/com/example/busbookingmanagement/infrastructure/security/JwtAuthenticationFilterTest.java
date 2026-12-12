@@ -31,7 +31,8 @@ class JwtAuthenticationFilterTest {
                 unused(UserRoleRepository.class),
                 unused(RolePermissionRepository.class),
                 unused(StaffProfileRepository.class),
-                new ObjectMapper()
+                new ObjectMapper(),
+                unused(com.example.busbookingmanagement.infrastructure.persistence.repository.StaffDepotScopeRepository.class)
         );
     }
 

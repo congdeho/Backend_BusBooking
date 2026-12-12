@@ -8,6 +8,7 @@ import com.example.busbookingmanagement.domain.model.ParkingSlot;
 import com.example.busbookingmanagement.infrastructure.persistence.repository.DepotRepository;
 import com.example.busbookingmanagement.infrastructure.persistence.repository.ParkingSlotRepository;
 import jakarta.persistence.criteria.Predicate;
+import com.example.busbookingmanagement.application.service.AdminDepotAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -31,8 +32,10 @@ public class DepotStoreAdapter implements DepotStore {
     public PageResult<Depot> search(String query, Depot.Status status, Depot.Type type, PageQuery pageQuery) {
         String sortBy = SORT_FIELDS.contains(pageQuery.sortBy()) ? pageQuery.sortBy() : "createdAt";
         Sort sort = Sort.by(pageQuery.ascending() ? Sort.Direction.ASC : Sort.Direction.DESC, sortBy);
+        Set<Long> scoped=AdminDepotAccess.depotIds();
         Page<Depot> page = depotRepository.findAll((root, cq, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            if (!scoped.isEmpty()) predicates.add(root.get("depotId").in(scoped));
             if (query != null && !query.isBlank()) {
                 String pattern = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
                 predicates.add(cb.or(cb.like(cb.lower(root.get("code")), pattern), cb.like(cb.lower(root.get("name")), pattern), cb.like(cb.lower(root.get("address")), pattern)));

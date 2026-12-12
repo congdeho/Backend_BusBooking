@@ -20,7 +20,11 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
     @Query("select b.user.userId, count(b), max(b.bookingDate) from Booking b where b.user.userId in :userIds group by b.user.userId")
     List<Object[]> summarizeByUserIds(@Param("userIds") Collection<Long> userIds);
     boolean existsByPromotionPromotionId(Long promotionId);
+    @Query("select b.user.userId, count(b), max(b.bookingDate) from Booking b where b.user.userId in :userIds and b.schedule.depot.depotId in :depotIds group by b.user.userId")
+    List<Object[]> summarizeByUserAndDepotIds(@Param("userIds") Collection<Long> userIds, @Param("depotIds") Collection<Long> depotIds);
+
     long countByStatus(Booking.Status status);
+    long countByScheduleScheduleIdAndStatusIn(Long tripId, Collection<Booking.Status> statuses);
     @Query("select b.status, coalesce(sum(b.finalAmount), 0), count(b) from Booking b group by b.status")
     List<Object[]> summarizeByStatus();
 

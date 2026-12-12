@@ -9,9 +9,13 @@ import org.springframework.stereotype.Repository;
 
 import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Collection;
 
 @Repository
 public interface SeatRepository extends JpaRepository<Seat, Long> {
+    List<Seat> findByBusBusIdOrderBySeatNumber(Long busId);
+    List<Seat> findByBusBusIdInOrderBySeatNumber(Collection<Long> busIds);
+
     @Query("SELECT s FROM Seat s WHERE s.bus.busId = (SELECT sch.bus.busId FROM Schedule sch WHERE sch.scheduleId = :scheduleId) AND s.status = 'AVAILABLE'")
     List<Seat> findAvailableSeatsByScheduleId(Long scheduleId);
 

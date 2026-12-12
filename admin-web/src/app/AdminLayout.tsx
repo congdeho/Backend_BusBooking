@@ -26,8 +26,9 @@ import {
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Avatar, Badge, Breadcrumb, Button, Dropdown, Empty, Layout, List, Menu, Popover, Space, Spin, Tag, Typography, type MenuProps } from 'antd';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../shared/auth/AuthContext';
+import { hasPermission } from '../shared/auth/permissions';
 import { api } from '../shared/api/client';
 
 const { Header, Sider, Content } = Layout;
@@ -36,7 +37,7 @@ type NavigationItem = {
   key: string;
   label: string;
   icon: ReactNode;
-  permission?: string;
+  permission: string | string[];
 };
 
 type NavigationGroup = {
@@ -61,8 +62,8 @@ const navigationGroups: NavigationGroup[] = [
     label: 'Vận hành',
     items: [
       { key: '/depots', permission: 'depot.read', icon: <BankOutlined />, label: 'Bãi & chi nhánh' },
-      { key: '/routes', icon: <BranchesOutlined />, label: 'Tuyến & điểm dừng' },
-      { key: '/trips', icon: <ScheduleOutlined />, label: 'Chuyến xe' },
+      { key: '/routes', permission: 'route.read', icon: <BranchesOutlined />, label: 'Tuyến & điểm dừng' },
+      { key: '/trips', permission: 'trip.read', icon: <ScheduleOutlined />, label: 'Chuyến xe' },
     ],
   },
   {
@@ -78,8 +79,8 @@ const navigationGroups: NavigationGroup[] = [
     key: 'sales',
     label: 'Bán vé & khách hàng',
     items: [
-      { key: '/bookings', icon: <ShoppingCartOutlined />, label: 'Đặt vé' },
-      { key: '/tickets', icon: <QrcodeOutlined />, label: 'Vé & check-in' },
+      { key: '/bookings', permission: 'booking.read', icon: <ShoppingCartOutlined />, label: 'Đặt vé' },
+      { key: '/tickets', permission: ['ticket.read', 'ticket.scan'], icon: <QrcodeOutlined />, label: 'Vé & lên xe' },
       { key: '/customers', permission: 'customer.read', icon: <UserOutlined />, label: 'Khách hàng' },
       { key: '/support', permission: 'support.read', icon: <CustomerServiceOutlined />, label: 'Hỗ trợ' },
     ],
@@ -90,7 +91,7 @@ const navigationGroups: NavigationGroup[] = [
     items: [
       { key: '/finance', permission: 'finance.read', icon: <WalletOutlined />, label: 'Tài chính' },
       { key: '/promotions', permission: 'promotion.read', icon: <PercentageOutlined />, label: 'Giá & khuyến mãi' },
-      { key: '/reports', permission: 'report.read', icon: <BarChartOutlined />, label: 'Báo cáo' },
+      { key: '/reports', permission: ['report.read', 'report.export'], icon: <BarChartOutlined />, label: 'Báo cáo' },
     ],
   },
   {
@@ -110,9 +111,9 @@ export function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const isGlobalAdmin = user?.roles?.some((role) => ['ADMIN', 'SUPER_ADMIN'].includes(role));
-  const canAccess = (item: NavigationItem) => isGlobalAdmin || !item.permission || user?.permissions.includes(item.permission);
-  const can = (permission: string) => Boolean(isGlobalAdmin || user?.permissions.includes(permission));
+  const can = (permission: string) => hasPermission(user, permission);
+  const canAccess = (item: NavigationItem) =>
+    (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can);
   const groupedItems: MenuProps['items'] = navigationGroups
     .map((group) => ({
       key: group.key,
@@ -126,6 +127,8 @@ export function AdminLayout() {
   const selectedKey = firstPathSegment ? `/${firstPathSegment}` : '/';
   const currentGroup = navigationGroups.find((group) => group.items.some((item) => item.key === selectedKey));
   const currentItem = selectedKey === '/' ? dashboardItem : currentGroup?.items.find((item) => item.key === selectedKey);
+  const accessDenied = currentItem && !canAccess(currentItem);
+  const firstAllowedPath = navigationGroups.flatMap(group => group.items).find(canAccess)?.key;
 
   const alerts = useQuery({
     queryKey: ['dashboard-alerts'],
@@ -182,7 +185,13 @@ export function AdminLayout() {
           </Dropdown>
         </div>
       </Header>
-      <Content className="admin-content"><Outlet /></Content>
+      <Content className="admin-content">
+        {accessDenied
+          ? selectedKey === '/' && firstAllowedPath
+            ? <Navigate to={firstAllowedPath} replace />
+            : <Empty description="Tài khoản chưa có quyền truy cập mục này." />
+          : <Outlet />}
+      </Content>
     </Layout>
   </Layout>;
 }

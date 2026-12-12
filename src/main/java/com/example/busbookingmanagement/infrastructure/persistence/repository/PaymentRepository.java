@@ -33,8 +33,24 @@ public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpec
     @Query("select coalesce(sum(p.amount), 0) from Payment p where p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS")
     BigDecimal sumSuccessfulAmount();
 
+    @Query("""
+            select count(p) from Payment p where p.booking.schedule.scheduleId = :tripId
+            and p.booking.status not in (com.example.busbookingmanagement.domain.model.Booking.Status.PENDING,
+                                        com.example.busbookingmanagement.domain.model.Booking.Status.CONFIRMED)
+            and ((p.status = com.example.busbookingmanagement.domain.model.Payment.Status.PENDING and p.merchantReference is not null)
+                or (p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS and p.amount >
+                    (select coalesce(sum(r.amount), 0) from Refund r where r.payment = p
+                      and r.status = com.example.busbookingmanagement.domain.model.Refund.Status.COMPLETED)))
+            """)
+    long countUnsettledPaymentsOnClosedBookings(@Param("tripId") Long tripId);
+
     @Query("select p.booking.user.userId, coalesce(sum(p.amount), 0) from Payment p where p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS and p.booking.user.userId in :userIds group by p.booking.user.userId")
     List<Object[]> summarizeSuccessfulByUserIds(@Param("userIds") Collection<Long> userIds);
+
+    @Query("select p.booking.user.userId, coalesce(sum(p.amount), 0) from Payment p where p.status = com.example.busbookingmanagement.domain.model.Payment.Status.SUCCESS and p.booking.user.userId in :userIds and p.booking.schedule.depot.depotId in :depotIds group by p.booking.user.userId")
+    List<Object[]> summarizeSuccessfulByUserAndDepotIds(@Param("userIds") Collection<Long> userIds, @Param("depotIds") Collection<Long> depotIds);
+
+    List<Payment> findByBookingBookingIdAndStatus(Long bookingId, Payment.Status status);
 
     List<Payment> findByBookingUserUserIdOrderByPaymentTimeDesc(Long userId);
 

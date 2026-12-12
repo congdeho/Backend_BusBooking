@@ -20,6 +20,13 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long>, JpaSp
 
     List<Schedule> findByDepartureTimeBetween(LocalDateTime start, LocalDateTime end);
 
+    @Query("""
+            select s from Schedule s join fetch s.route join fetch s.bus
+            where s.status in :statuses
+            order by s.departureTime desc, s.scheduleId desc
+            """)
+    List<Schedule> findTicketBoardingTrips(@Param("statuses") List<Schedule.Status> statuses);
+
     // Find schedules for a given route where departureTime falls within a day
     List<Schedule> findByRoute_RouteIdAndDepartureTimeBetween(Long routeId, LocalDateTime start, LocalDateTime end);
     long countByStatusIn(List<Schedule.Status> statuses);

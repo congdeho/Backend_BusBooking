@@ -17,7 +17,7 @@ class AdminFinanceServiceTest {
     void requestRefundRejectsAmountGreaterThanRemainingPayment() {
         Payment payment = successfulPayment("500000");
         FakeFinanceStore store = new FakeFinanceStore(payment, new BigDecimal("200000"));
-        AdminFinanceService service = new AdminFinanceService(store, new NoopAudit());
+        AdminFinanceService service = new AdminFinanceService(store, new NoopAudit(), null, null);
 
         assertThatThrownBy(() -> service.request(new RefundRequest(10L, new BigDecimal("300001"), "Khách đổi chuyến")))
                 .isInstanceOf(ConflictException.class)
@@ -29,7 +29,7 @@ class AdminFinanceServiceTest {
     void requestRefundPersistsWithinLockedPaymentBoundary() {
         Payment payment = successfulPayment("500000");
         FakeFinanceStore store = new FakeFinanceStore(payment, new BigDecimal("100000"));
-        AdminFinanceService service = new AdminFinanceService(store, new NoopAudit());
+        AdminFinanceService service = new AdminFinanceService(store, new NoopAudit(), null, null);
 
         var result = service.request(new RefundRequest(10L, new BigDecimal("250000"), "Hủy theo yêu cầu"));
 
@@ -50,7 +50,8 @@ class AdminFinanceServiceTest {
         public PageResult<Payment> searchPayments(String q, Payment.Status s, Payment.Method m, PageQuery p){return new PageResult<>(List.of(),0,p.size(),0,0);}
         public PageResult<Refund> searchRefunds(Refund.Status s,PageQuery p){return new PageResult<>(List.of(),0,p.size(),0,0);}
         public Optional<Payment> lockPayment(Long id){return Optional.of(payment);}
-        public Optional<Refund> findRefund(Long id){return Optional.empty();}
+        public Optional<Long> findCancellationBookingId(Long refundId){return Optional.empty();}
+        public Optional<Refund> lockRefund(Long id){return Optional.empty();}
         public Refund saveRefund(Refund refund){refund.setRefundId(1L);saved=refund;return refund;}
         public BigDecimal committedRefundAmount(Long id){return committed;}
         public BigDecimal successfulRevenue(){return BigDecimal.ZERO;}

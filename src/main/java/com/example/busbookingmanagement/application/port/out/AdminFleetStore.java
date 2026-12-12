@@ -10,6 +10,7 @@ import java.util.Optional;
 public interface AdminFleetStore {
     PageResult<Bus> search(String query, BusStatus status, Long depotId, PageQuery pageQuery);
     Optional<Bus> find(Long id);
+    Optional<Bus> findForUpdate(Long id);
     boolean licensePlateExists(String licensePlate, Long excludingId);
     Bus save(Bus bus);
 }

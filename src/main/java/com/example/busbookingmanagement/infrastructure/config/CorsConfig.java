@@ -52,8 +52,8 @@ public class CorsConfig {
         config.setAllowedOriginPatterns(origins);
 
         config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        // allow common headers including Authorization
-        config.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Accept", "X-Requested-With", "Origin"));
+        config.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Accept", "X-Requested-With", "Origin",
+                TraceIdFilter.HEADER, "Idempotency-Key"));
         // Expose headers the client might need (e.g., Authorization)
         config.setExposedHeaders(Arrays.asList("Authorization", "Content-Disposition"));
 

@@ -118,6 +118,7 @@ public class PaymentServiceImpl implements PaymentService {
         if (booking.getStatus() != Booking.Status.PENDING) {
             throw new ConflictException("Booking không còn ở trạng thái chờ thanh toán");
         }
+        if (isCancelledTrip(booking)) throw new ConflictException("Chuyến đã hủy, không thể thanh toán");
         if (bookingSeats.countByBookingBookingId(booking.getBookingId()) == 0) {
             throw new ConflictException("Vui lòng chọn ghế trước khi thanh toán");
         }
@@ -306,11 +307,16 @@ public class PaymentServiceImpl implements PaymentService {
         Booking booking = payment.getBooking();
         boolean requiresReview = "07".equals(params.get("vnp_ResponseCode"))
                 || "04".equals(params.get("vnp_TransactionStatus"))
-                || (isSuccessful(params) && booking.getStatus() != Booking.Status.PENDING);
+                || (isSuccessful(params) && (booking.getStatus() != Booking.Status.PENDING || isCancelledTrip(booking)));
         if (!requiresReview) return false;
         log.warn("VNPay payment {} requires reconciliation (booking status {})",
                 payment.getPaymentId(), booking.getStatus());
         return true;
+    }
+
+    private boolean isCancelledTrip(Booking booking) {
+        return booking.getSchedule() != null && booking.getSchedule().getStatus()
+                == com.example.busbookingmanagement.domain.model.Schedule.Status.CANCELLED;
     }
 
     private boolean isSuccessful(Map<String, String> params) {

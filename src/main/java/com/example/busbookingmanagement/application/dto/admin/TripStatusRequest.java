@@ -6,5 +6,5 @@ import jakarta.validation.constraints.Size;
 
 public record TripStatusRequest(
         @NotNull Schedule.Status status,
-        @Size(max = 500) String reason
+        @Size(max = 255) String reason
 ) {}

@@ -1,6 +1,8 @@
 package com.example.busbookingmanagement.infrastructure.security;
 
+import com.example.busbookingmanagement.application.service.AdminDepotAccess;
 import com.example.busbookingmanagement.infrastructure.config.TraceIdFilter;
+import com.example.busbookingmanagement.infrastructure.persistence.repository.StaffDepotScopeRepository;
 import com.example.busbookingmanagement.infrastructure.security.JwtUtil;
 import com.example.busbookingmanagement.domain.model.User;
 import com.example.busbookingmanagement.infrastructure.persistence.repository.UserRepository;
@@ -31,11 +33,16 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+    private static final Set<String> LEGACY_STAFF = Set.of(
+            "ADMIN", "SUPER_ADMIN", "OPERATIONS_MANAGER", "DEPOT_MANAGER", "DISPATCHER", "CASHIER",
+            "ACCOUNTANT", "CUSTOMER_SUPPORT", "FLEET_MAINTENANCE", "AUDITOR");
     private static final Logger logger = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
     private final JwtUtil jwtUtil;
@@ -44,6 +51,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final RolePermissionRepository rolePermissionRepository;
     private final StaffProfileRepository staffProfileRepository;
     private final ObjectMapper objectMapper;
+    private final StaffDepotScopeRepository staffDepotScopeRepository;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest req, @NonNull HttpServletResponse res, @NonNull FilterChain chain)
@@ -88,7 +96,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         user = userRepository.findById(userId).orElse(null);
                     }
 
-                    if (user != null && user.getStatus() == User.Status.ACTIVE && isStaffActive(user.getUserId())) {
+                    Optional<StaffProfile> staff = user == null || user.getStatus() != User.Status.ACTIVE
+                            ? Optional.empty() : staffProfileRepository.findByUserUserId(user.getUserId());
+                    if (user != null && user.getStatus() == User.Status.ACTIVE
+                            && staff.map(profile -> profile.getStatus() == StaffProfile.Status.ACTIVE).orElse(true)) {
                         // validate token before trusting it
                         boolean valid = false;
                         try {
@@ -99,20 +110,28 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                         if (valid) {
                             List<UserRole> userRoles = userRoleRepository.findWithRoleByUserId(user.getUserId());
-                            List<Long> roleIds = new ArrayList<>();
+                            var roles = userRoles.isEmpty() && user.getRole() != null
+                                    ? List.of(user.getRole()) : userRoles.stream().map(UserRole::getRole).toList();
+                            var validRoles = roles.stream()
+                                    .filter(role -> !role.getRoleName().startsWith("ROLE_")).toList();
                             List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                            for (UserRole userRole : userRoles) {
-                                String roleName = userRole.getRole().getRoleName();
-                                roleIds.add(userRole.getRole().getRoleId());
-                                authorities.add(new SimpleGrantedAuthority(roleName.startsWith("ROLE_") ? roleName : "ROLE_" + roleName));
+                            for (var role : validRoles) {
+                                authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getRoleName()));
                             }
-                            if (authorities.isEmpty() && user.getRole() != null) {
-                                String legacyRole = user.getRole().getRoleName();
-                                roleIds.add(user.getRole().getRoleId());
-                                authorities.add(new SimpleGrantedAuthority(legacyRole.startsWith("ROLE_") ? legacyRole : "ROLE_" + legacyRole));
+                            boolean hasConsole = validRoles.stream().anyMatch(role -> LEGACY_STAFF.contains(role.getRoleName())
+                                    || (staff.isPresent() && !"CUSTOMER".equals(role.getRoleName())));
+                            if (hasConsole) {
+                                authorities.add(new SimpleGrantedAuthority(AdminDepotAccess.CONSOLE));
+                                staffDepotScopeRepository.findDepotIdsByUserId(user.getUserId()).stream()
+                                        .map(id -> new SimpleGrantedAuthority(AdminDepotAccess.DEPOT_PREFIX + id))
+                                        .forEach(authorities::add);
                             }
+                            var roleIds = validRoles.stream().map(role -> role.getRoleId()).toList();
                             if (!roleIds.isEmpty()) {
                                 rolePermissionRepository.findPermissionCodesByRoleIds(roleIds).stream()
+                                        .filter(code -> !code.equals(AdminDepotAccess.CONSOLE)
+                                                && !code.startsWith(AdminDepotAccess.DEPOT_PREFIX)
+                                                && !code.startsWith("ROLE_"))
                                         .map(SimpleGrantedAuthority::new)
                                         .forEach(authorities::add);
                             }
@@ -168,9 +187,4 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         objectMapper.writeValue(response.getOutputStream(), detail);
     }
 
-    private boolean isStaffActive(Long userId) {
-        return staffProfileRepository.findByUserUserId(userId)
-                .map(profile -> profile.getStatus() == StaffProfile.Status.ACTIVE)
-                .orElse(true);
-    }
 }

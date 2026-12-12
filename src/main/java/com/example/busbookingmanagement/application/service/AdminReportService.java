@@ -9,5 +9,5 @@ import org.springframework.transaction.annotation.Transactional;
 @Service @RequiredArgsConstructor
 public class AdminReportService {
     private final AdminReportPort port;
-    @Transactional(readOnly=true) public AdminReportSummary summary(){return port.summary();}
+    @Transactional(readOnly=true) public AdminReportSummary summary(){AdminDepotAccess.requireGlobal();return port.summary();}
 }

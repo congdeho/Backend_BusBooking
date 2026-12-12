@@ -4,6 +4,7 @@ import { Alert, Avatar, Button, Card, Checkbox, Col, Empty, Form, Input, message
 import { useEffect, useMemo, useState } from 'react';
 import { api, type PageResponse } from '../../shared/api/client';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { isGlobalAdmin } from '../../shared/auth/permissions';
 
 type Permission = { permissionId: number; code: string; module: string; action: string; description?: string };
 type Role = { roleId: number; roleName: string; description?: string; permissions: string[] };
@@ -44,7 +45,7 @@ export function RbacPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createPermissionDraft, setCreatePermissionDraft] = useState<string[]>([]);
   const [createStaffOpen, setCreateStaffOpen] = useState(false);
-  const canManage = user?.roles?.some((role) => ['ADMIN', 'SUPER_ADMIN'].includes(role)) || user?.permissions.includes('rbac.manage');
+  const canManage = isGlobalAdmin(user);
 
   const permissions = useQuery({ queryKey: ['rbac-permissions'], queryFn: async () => (await api.get<Permission[]>('/api/admin/v1/rbac/permissions')).data });
   const roles = useQuery({ queryKey: ['rbac-roles'], queryFn: async () => (await api.get<Role[]>('/api/admin/v1/rbac/roles')).data });

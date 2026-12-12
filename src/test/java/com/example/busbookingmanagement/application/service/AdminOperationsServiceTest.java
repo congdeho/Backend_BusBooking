@@ -90,7 +90,10 @@ class AdminOperationsServiceTest {
         }
 
         @Override public Optional<Schedule> findTrip(Long id) { return Optional.of(trip); }
+        @Override public Optional<Schedule> findTripForUpdate(Long id) { return Optional.of(trip); }
         @Override public Schedule saveTrip(Schedule value) { saved = true; return value; }
+        @Override public long unsettledClosedBookingPayments(Long tripId) { return 0; }
+        @Override public long activeBookingCount(Long tripId) { return 0; }
         @Override public boolean hasBoardedPassengers(Long tripId) { return boardedPassengers; }
         @Override public List<TripCrewAssignment> crew(Long tripId) { return List.of(); }
         @Override public PageResult<Stop> searchStops(String q, Stop.Status status, PageQuery pq) { throw new UnsupportedOperationException(); }

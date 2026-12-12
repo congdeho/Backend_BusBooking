@@ -45,6 +45,7 @@ public class AdminDepotService {
 
     @Transactional
     public DepotResponse create(DepotRequest request) {
+        AdminDepotAccess.requireGlobal();
         String code = normalizeCode(request.code());
         if (depotStore.existsByCode(code)) throw new ConflictException("Mã bãi đã tồn tại");
         Depot saved = depotStore.save(Depot.builder()
@@ -105,6 +106,7 @@ public class AdminDepotService {
         Depot depot = findDepot(depotId);
         Bus bus = request.currentBusId() == null ? null : busStore.findById(request.currentBusId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy xe"));
+        if (bus != null) AdminDepotAccess.require(bus.getCurrentDepot());
         ParkingSlot slot = parkingSlotStore.save(ParkingSlot.builder()
                 .depot(depot)
                 .slotCode(normalizeCode(request.slotCode()))
@@ -116,7 +118,9 @@ public class AdminDepotService {
     }
 
     private Depot findDepot(Long id) {
-        return depotStore.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bãi xe"));
+        Depot depot = depotStore.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bãi xe"));
+        AdminDepotAccess.require(depot);
+        return depot;
     }
 
     private DepotResponse toResponse(Depot depot) {

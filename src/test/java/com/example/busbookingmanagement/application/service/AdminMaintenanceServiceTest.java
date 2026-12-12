@@ -45,6 +45,7 @@ class AdminMaintenanceServiceTest {
         public MaintenanceWorkOrder save(MaintenanceWorkOrder value){return value;}
     }
     private static class FakeFleetStore implements AdminFleetStore {
+        @Override public Optional<Bus> findForUpdate(Long id) { return find(id); }
         private final Bus bus; FakeFleetStore(Bus bus){this.bus=bus;}
         public PageResult<Bus> search(String q,BusStatus s,Long d,PageQuery p){return new PageResult<>(List.of(bus),0,20,1,1);}
         public Optional<Bus> find(Long id){return Optional.of(bus);}

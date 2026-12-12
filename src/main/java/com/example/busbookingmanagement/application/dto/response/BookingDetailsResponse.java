@@ -3,6 +3,7 @@ package com.example.busbookingmanagement.application.dto.response;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -12,6 +13,7 @@ import java.util.List;
 @Builder
 public class BookingDetailsResponse {
     private Long bookingId;
+    private String bookingCode;
     private String status;
     private LocalDateTime bookingDate;
     private Double totalAmount;
@@ -23,6 +25,7 @@ public class BookingDetailsResponse {
     private List<TicketInfo> tickets;
     private PaymentInfo payment;
     private InvoiceInfo invoice;
+    private CustomerCancellationResponse cancellationRequest;
     private Meta meta;
 
     @Data
@@ -45,6 +48,7 @@ public class BookingDetailsResponse {
         private String route;
         private LocalDateTime departureTime;
         private LocalDateTime arrivalTime;
+        private String status;
     }
 
     @Data
@@ -64,11 +68,13 @@ public class BookingDetailsResponse {
     @Builder
     public static class TicketInfo {
         private Long ticketId;
+        private String ticketCode;
         private Long seatId;
         private String seatNumber;
         private BigDecimal price;
         private String qrCode;
         private String status;
+        private Instant boardedAt;
     }
 
     @Data
@@ -103,6 +109,7 @@ public class BookingDetailsResponse {
     public static class Meta {
         private Integer numberOfSeats;
         private Boolean canPayAgain;
+        private Boolean canRequestCancellation;
     }
 }
 

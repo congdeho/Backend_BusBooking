@@ -2,6 +2,7 @@ package com.example.busbookingmanagement.infrastructure.persistence.adapter;
 
 import com.example.busbookingmanagement.application.common.*;
 import com.example.busbookingmanagement.application.port.out.AdminCustomerPort;
+import com.example.busbookingmanagement.application.service.AdminDepotAccess;
 import com.example.busbookingmanagement.domain.model.*;
 import com.example.busbookingmanagement.infrastructure.persistence.repository.*;
 import jakarta.persistence.criteria.Predicate;
@@ -17,6 +18,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class AdminCustomerAdapter implements AdminCustomerPort {
     private final UserRepository users;
+    private final UserRoleRepository roles;
+    private final StaffProfileRepository staff;
     private final CustomerProfileRepository profiles;
     private final CustomerNoteRepository noteRepository;
     private final CustomerTagRepository tagRepository;
@@ -46,7 +49,15 @@ public class AdminCustomerAdapter implements AdminCustomerPort {
         return new PageResult<>(page.getContent(), page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
     }
 
-    @Override public Optional<User> findUser(Long id) { return users.findById(id); }
+    @Override public Optional<User> findUser(Long id) {
+        if (staff.findByUserUserId(id).isPresent()) return Optional.empty();
+        return users.findById(id).filter(user -> {
+            var assigned = roles.findWithRoleByUserId(id);
+            return assigned.isEmpty()
+                    ? user.getRole() != null && "CUSTOMER".equals(user.getRole().getRoleName())
+                    : assigned.stream().allMatch(role -> "CUSTOMER".equals(role.getRole().getRoleName()));
+        });
+    }
     @Override public Optional<User> findUserByEmail(String email) { return users.findByEmail(email); }
     @Override public User saveUser(User user) { return users.save(user); }
 
@@ -55,12 +66,17 @@ public class AdminCustomerAdapter implements AdminCustomerPort {
         if (ids.isEmpty()) return Map.of();
         Map<Long, Long> counts = new HashMap<>();
         Map<Long, LocalDateTime> latest = new HashMap<>();
-        bookingRepository.summarizeByUserIds(ids).forEach(row -> {
+        var depotIds = AdminDepotAccess.depotIds();
+        var bookingStats = depotIds.isEmpty() ? bookingRepository.summarizeByUserIds(ids)
+                : bookingRepository.summarizeByUserAndDepotIds(ids, depotIds);
+        bookingStats.forEach(row -> {
             counts.put((Long) row[0], (Long) row[1]);
             latest.put((Long) row[0], (LocalDateTime) row[2]);
         });
         Map<Long, Double> spent = new HashMap<>();
-        paymentRepository.summarizeSuccessfulByUserIds(ids).forEach(row -> spent.put((Long) row[0], ((Number) row[1]).doubleValue()));
+        var paymentStats = depotIds.isEmpty() ? paymentRepository.summarizeSuccessfulByUserIds(ids)
+                : paymentRepository.summarizeSuccessfulByUserAndDepotIds(ids, depotIds);
+        paymentStats.forEach(row -> spent.put((Long) row[0], ((Number) row[1]).doubleValue()));
         Map<Long, CustomerStats> result = new HashMap<>();
         ids.forEach(id -> result.put(id, new CustomerStats(counts.getOrDefault(id, 0L), spent.getOrDefault(id, 0d), latest.get(id))));
         return result;
@@ -83,7 +99,7 @@ public class AdminCustomerAdapter implements AdminCustomerPort {
     @Override public List<CustomerConsent> consents(Long id) { return consentRepository.findByUserUserIdOrderByCapturedAtDesc(id); }
     @Override public CustomerConsent saveConsent(CustomerConsent c) { return consentRepository.save(c); }
     @Override public Optional<CustomerConsent> findConsent(Long id, CustomerConsent.Type type) { return consentRepository.findByUserUserIdAndType(id, type); }
-    @Override public List<Booking> bookings(Long id) { return bookingRepository.findByUserUserId(id); }
-    @Override public List<Ticket> tickets(Long id) { return ticketRepository.findByBookingUserUserIdOrderByIssuedAtDesc(id); }
-    @Override public List<Payment> payments(Long id) { return paymentRepository.findByBookingUserUserIdOrderByPaymentTimeDesc(id); }
+    @Override public List<Booking> bookings(Long id) { return bookingRepository.findByUserUserId(id).stream().filter(b -> AdminDepotAccess.allows(b.getSchedule().getDepot())).toList(); }
+    @Override public List<Ticket> tickets(Long id) { return ticketRepository.findByBookingUserUserIdOrderByIssuedAtDesc(id).stream().filter(t -> AdminDepotAccess.allows(t.getBooking().getSchedule().getDepot())).toList(); }
+    @Override public List<Payment> payments(Long id) { return paymentRepository.findByBookingUserUserIdOrderByPaymentTimeDesc(id).stream().filter(p -> AdminDepotAccess.allows(p.getBooking().getSchedule().getDepot())).toList(); }
 }

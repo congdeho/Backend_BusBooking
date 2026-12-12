@@ -1,9 +1,11 @@
 package com.example.busbookingmanagement.application.service.impl;
 
 import com.example.busbookingmanagement.application.dto.response.BookingResponse;
+import com.example.busbookingmanagement.application.dto.response.CustomerCancellationResponse;
 import com.example.busbookingmanagement.application.dto.request.BookingRequest;
 import com.example.busbookingmanagement.domain.model.*;
 import com.example.busbookingmanagement.infrastructure.persistence.repository.BookingRepository;
+import com.example.busbookingmanagement.infrastructure.persistence.repository.CheckInRecordRepository;
 import com.example.busbookingmanagement.infrastructure.persistence.repository.SeatRepository;
 import com.example.busbookingmanagement.infrastructure.persistence.repository.BookingSeatRepository;
 import com.example.busbookingmanagement.infrastructure.persistence.repository.ScheduleRepository;
@@ -12,6 +14,7 @@ import com.example.busbookingmanagement.infrastructure.persistence.repository.Pa
 import com.example.busbookingmanagement.infrastructure.persistence.repository.InvoiceRepository;
 import com.example.busbookingmanagement.infrastructure.persistence.repository.UserRepository;
 import com.example.busbookingmanagement.application.service.BookingService;
+import com.example.busbookingmanagement.application.service.CustomerBookingCancellationService;
 import com.example.busbookingmanagement.application.service.TripSeatInventoryService;
 import com.example.busbookingmanagement.application.service.PriceCalculationService;
 import com.example.busbookingmanagement.application.exception.ConflictException;
@@ -23,7 +26,12 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -33,16 +41,23 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class BookingServiceImpl implements BookingService {
 
+    private static final Set<Ticket.Status> TICKETS_WITH_BOARDING_QR = EnumSet.of(
+            Ticket.Status.ISSUED, Ticket.Status.BOOKED, Ticket.Status.CHECKED_IN);
+    private static final Set<Schedule.Status> TRIPS_WITH_BOARDING_QR = EnumSet.of(Schedule.Status.SCHEDULED,
+            Schedule.Status.OPEN_FOR_SALE, Schedule.Status.BOARDING, Schedule.Status.DEPARTED, Schedule.Status.DELAYED);
+
     private final BookingRepository bookingRepository;
     private final SeatRepository seatRepository;
     private final BookingSeatRepository bookingSeatRepository;
     private final ScheduleRepository scheduleRepository;
     private final TicketRepository ticketRepository;
+    private final CheckInRecordRepository checkInRecords;
     private final PaymentRepository paymentRepository;
     private final InvoiceRepository invoiceRepository;
     private final UserRepository userRepository;
     private final TripSeatInventoryService inventoryService;
     private final PriceCalculationService pricing;
+    private final CustomerBookingCancellationService cancellations;
 
     @Override
     public List<BookingResponse> getAll() {
@@ -111,27 +126,16 @@ public class BookingServiceImpl implements BookingService {
     @Transactional
     public void delete(Long id) {
         Booking booking = lockBooking(id);
-        Booking.Status currentStatus = booking.getStatus();
-        if (currentStatus == Booking.Status.PENDING) assertEditable(booking);
-        if (currentStatus == Booking.Status.COMPLETED || currentStatus == Booking.Status.CANCELLED || currentStatus == Booking.Status.EXPIRED) {
-            throw new IllegalStateException("Booking cannot be cancelled in its current status");
+        if (booking.getStatus() == Booking.Status.EXPIRED) return;
+        if (booking.getStatus() != Booking.Status.PENDING
+                || !paymentRepository.findByBookingBookingIdAndStatus(id, Payment.Status.SUCCESS).isEmpty()) {
+            throw new ConflictException("Hãy gửi yêu cầu hủy vé hoặc liên hệ bộ phận hỗ trợ để xử lý đơn này");
         }
-
-        if (currentStatus == Booking.Status.CONFIRMED) {
-            LocalDateTime departureTime = booking.getSchedule() != null ? booking.getSchedule().getDepartureTime() : null;
-            if (departureTime == null || !LocalDateTime.now().isBefore(departureTime.minusHours(24))) {
-                throw new IllegalStateException("Vé chỉ có thể hủy trước giờ khởi hành ít nhất 24 giờ");
-            }
-        }
+        assertEditable(booking);
         List<Long> seatIds = bookingSeatRepository.findByBookingBookingId(id).stream().map(bs -> bs.getSeat().getSeatId()).toList();
         inventoryService.releaseBooking(booking.getSchedule().getScheduleId(), seatIds, id);
-        if (currentStatus == Booking.Status.PENDING) {
-            booking.setStatus(Booking.Status.EXPIRED);
-            booking.setCancellationReason("Checkout chưa hoàn tất hoặc đã hết hạn");
-        } else {
-            booking.setStatus(Booking.Status.CANCELLED);
-            booking.setCancellationReason("Khách hàng hủy vé trước giờ khởi hành");
-        }
+        booking.setStatus(Booking.Status.EXPIRED);
+        booking.setCancellationReason("Checkout chưa hoàn tất hoặc đã hết hạn");
         bookingRepository.save(booking);
     }
 
@@ -263,6 +267,7 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public com.example.busbookingmanagement.application.dto.response.BookingDetailsResponse getBookingDetails(Long bookingId) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new EntityNotFoundException("Booking not found"));
@@ -273,6 +278,16 @@ public class BookingServiceImpl implements BookingService {
 
         // tickets
         List<Ticket> tickets = ticketRepository.findByBookingBookingId(bookingId);
+        Map<Long, Instant> boardedAt = new HashMap<>();
+        if (tickets.stream().anyMatch(ticket -> ticket.getStatus() == Ticket.Status.BOARDED || ticket.getStatus() == Ticket.Status.USED)) {
+            for (CheckInRecord record : checkInRecords.findByTicketBookingBookingIdAndActionOrderByScannedAtAsc(bookingId, "BOARD")) {
+                boardedAt.putIfAbsent(record.getTicket().getTicketId(), record.getScannedAt());
+            }
+        }
+        Refund cancellation = cancellations.latest(bookingId).orElse(null);
+        boolean refundApproved = cancellation != null && cancellation.getStatus() == Refund.Status.APPROVED;
+        boolean showQr = !refundApproved && booking.getStatus() == Booking.Status.CONFIRMED && booking.getSchedule() != null
+                && TRIPS_WITH_BOARDING_QR.contains(booking.getSchedule().getStatus());
 
         // payment (latest or any)
         java.util.Optional<Payment> paymentOpt = java.util.Optional.empty();
@@ -309,6 +324,7 @@ public class BookingServiceImpl implements BookingService {
                     .route(routeStr)
                     .departureTime(booking.getSchedule().getDepartureTime())
                     .arrivalTime(booking.getSchedule().getArrivalTime())
+                    .status(booking.getSchedule().getStatus() == null ? null : booking.getSchedule().getStatus().name())
                     .build();
         }
 
@@ -324,11 +340,13 @@ public class BookingServiceImpl implements BookingService {
         List<com.example.busbookingmanagement.application.dto.response.BookingDetailsResponse.TicketInfo> ticketInfos = tickets.stream().map(t ->
                 com.example.busbookingmanagement.application.dto.response.BookingDetailsResponse.TicketInfo.builder()
                         .ticketId(t.getTicketId())
+                        .ticketCode(t.getTicketCode())
                         .seatId(t.getSeat() != null ? t.getSeat().getSeatId() : null)
                         .seatNumber(t.getSeat() != null ? t.getSeat().getSeatNumber() : null)
                         .price(t.getPrice() != null ? new java.math.BigDecimal(t.getPrice().toString()) : null)
-                        .qrCode(t.getQrCode())
+                        .qrCode(showQr && TICKETS_WITH_BOARDING_QR.contains(t.getStatus()) ? t.getQrCode() : null)
                         .status(t.getStatus() != null ? t.getStatus().name() : null)
+                        .boardedAt(boardedAt.get(t.getTicketId()))
                         .build()
         ).toList();
 
@@ -361,10 +379,12 @@ public class BookingServiceImpl implements BookingService {
                 .numberOfSeats(seatInfos.size())
                 .canPayAgain(booking.getStatus() == Booking.Status.PENDING && !bookingSeats.isEmpty()
                         && booking.getSchedule().getDepartureTime().isAfter(LocalDateTime.now()))
+                .canRequestCancellation(cancellations.canRequest(booking, cancellation, tickets))
                 .build();
 
         return com.example.busbookingmanagement.application.dto.response.BookingDetailsResponse.builder()
                 .bookingId(booking.getBookingId())
+                .bookingCode(booking.getBookingCode())
                 .status(booking.getStatus() != null ? booking.getStatus().name() : null)
                 .bookingDate(booking.getBookingDate())
                 .totalAmount(booking.getTotalAmount())
@@ -376,6 +396,7 @@ public class BookingServiceImpl implements BookingService {
                 .tickets(ticketInfos)
                 .payment(paymentInfo)
                 .invoice(invoiceInfo)
+                .cancellationRequest(cancellation == null ? null : CustomerCancellationResponse.from(cancellation))
                 .meta(meta)
                 .build();
     }

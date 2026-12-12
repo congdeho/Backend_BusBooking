@@ -33,17 +33,21 @@ public class AdminRbacService {
 
     @Transactional(readOnly = true)
     public List<PermissionResponse> permissions() {
+        AdminDepotAccess.requireGlobal();
         return store.findActivePermissions().stream().map(p -> new PermissionResponse(p.getPermissionId(), p.getCode(), p.getModule(), p.getAction(), p.getDescription())).toList();
     }
 
     @Transactional(readOnly = true)
     public List<AdminRoleResponse> roles() {
+        AdminDepotAccess.requireGlobal();
         return store.findAllRoles().stream().map(this::toResponse).toList();
     }
 
     @Transactional
     public AdminRoleResponse createRole(RoleCreateRequest request) {
+        AdminDepotAccess.requireGlobal();
         String name = request.roleName().trim().toUpperCase(java.util.Locale.ROOT);
+        if (name.startsWith("ROLE_")) throw new ConflictException("Tiền tố ROLE_ dành cho hệ thống");
         if (store.findRoleByName(name).isPresent()) throw new ConflictException("Tên vai trò đã tồn tại");
         List<Permission> permissions = resolvePermissions(request.permissionCodes());
         Role role = store.saveRole(Role.builder().roleName(name).description(request.description().trim()).build());
@@ -54,6 +58,7 @@ public class AdminRbacService {
 
     @Transactional(readOnly = true)
     public PageResult<AdminStaffResponse> staff(String query, User.Status status, PageQuery pageQuery) {
+        AdminDepotAccess.requireGlobal();
         PageResult<User> page = store.searchStaff(query, status, pageQuery);
         List<Long> userIds = page.content().stream().map(User::getUserId).toList();
         Map<Long, List<Role>> rolesByUser = store.findUserRoles(page.content().stream().map(User::getUserId).toList())
@@ -76,6 +81,7 @@ public class AdminRbacService {
 
     @Transactional
     public AdminStaffResponse createStaff(StaffCreateRequest request) {
+        AdminDepotAccess.requireGlobal();
         String email = request.email().trim().toLowerCase(Locale.ROOT);
         String employeeCode = request.employeeCode().trim().toUpperCase(Locale.ROOT);
         if (store.findUserByEmail(email).isPresent()) throw new ConflictException("Email đã được sử dụng");
@@ -83,9 +89,7 @@ public class AdminRbacService {
 
         List<Role> roles = request.roleIds().stream().sorted().map(id -> store.findRole(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vai trò " + id))).toList();
-        if (roles.stream().anyMatch(role -> "CUSTOMER".equals(role.getRoleName()))) {
-            throw new ConflictException("Không thể gán vai trò khách hàng cho nhân viên");
-        }
+        validateStaffRoles(roles);
 
         HashSet<Long> requestedDepotIds = new HashSet<>(request.depotIds());
         if (request.primaryDepotId() != null) requestedDepotIds.add(request.primaryDepotId());
@@ -111,6 +115,7 @@ public class AdminRbacService {
 
     @Transactional
     public AdminRoleResponse updateRolePermissions(Long roleId, RolePermissionUpdateRequest request) {
+        AdminDepotAccess.requireGlobal();
         Role role = store.findRole(roleId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vai trò"));
         if ("SUPER_ADMIN".equals(role.getRoleName())) throw new ConflictException("Không thể thay đổi quyền của Quản trị tối cao");
         List<Permission> permissions = resolvePermissions(request.permissionCodes());
@@ -121,11 +126,31 @@ public class AdminRbacService {
 
     @Transactional
     public void updateUserRoles(Long userId, UserRoleUpdateRequest request) {
+        AdminDepotAccess.requireGlobal();
         var user = store.findUser(userId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
         List<Role> roles = request.roleIds().stream().map(id -> store.findRole(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vai trò " + id))).toList();
+        validateStaffRoles(roles);
+        boolean wasSuperAdmin = store.findUserRoles(List.of(userId)).stream()
+                .anyMatch(item -> "SUPER_ADMIN".equals(item.getRole().getRoleName()))
+                || (user.getRole() != null && "SUPER_ADMIN".equals(user.getRole().getRoleName()));
+        if (wasSuperAdmin && roles.stream().noneMatch(role -> "SUPER_ADMIN".equals(role.getRoleName()))) {
+            throw new ConflictException("Không thể gỡ vai trò quản trị tối cao");
+        }
         store.replaceUserRoles(user, roles);
         auditPort.record("rbac.user-roles.update", "User", userId.toString(), "roleIds=" + request.roleIds());
+    }
+
+    private void validateStaffRoles(List<Role> roles) {
+        if (roles.stream().anyMatch(role -> "CUSTOMER".equals(role.getRoleName())
+                || role.getRoleName().startsWith("ROLE_"))) {
+            throw new ConflictException("Vai trò này không thể gán cho nhân viên");
+        }
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (roles.stream().anyMatch(role -> "SUPER_ADMIN".equals(role.getRoleName()))
+                && (auth == null || auth.getAuthorities().stream().noneMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority())))) {
+            throw new org.springframework.security.access.AccessDeniedException("Chỉ quản trị tối cao được gán vai trò này");
+        }
     }
 
     private AdminRoleResponse toResponse(Role role) {

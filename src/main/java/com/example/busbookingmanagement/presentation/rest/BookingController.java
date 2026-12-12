@@ -3,7 +3,12 @@ package com.example.busbookingmanagement.presentation.rest;
 import com.example.busbookingmanagement.application.dto.response.BookingDetailsResponse;
 import com.example.busbookingmanagement.application.dto.response.BookingResponse;
 import com.example.busbookingmanagement.application.dto.request.BookingRequest;
+import com.example.busbookingmanagement.application.dto.admin.BookingCancellationRequest;
+import com.example.busbookingmanagement.application.dto.response.CustomerCancellationResponse;
 import com.example.busbookingmanagement.application.service.BookingService;
+import com.example.busbookingmanagement.application.service.CustomerBookingCancellationService;
+import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,6 +21,7 @@ import java.util.List;
 public class BookingController {
 
     private final BookingService bookingService;
+    private final CustomerBookingCancellationService cancellation;
 
     @GetMapping
     public ResponseEntity<List<BookingResponse>> getAllBookings() {
@@ -51,8 +57,16 @@ public class BookingController {
     }
 
     @DeleteMapping("/{id}")
+    @Operation(summary = "Abandon an unpaid booking before payment checkout starts")
     public ResponseEntity<Void> deleteBooking(@PathVariable Long id) {
         bookingService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/cancellation-request")
+    @Operation(summary = "Request cancellation and refund for a VNPay booking owned by the customer")
+    public CustomerCancellationResponse requestCancellation(@PathVariable Long id,
+                                                             @Valid @RequestBody BookingCancellationRequest request) {
+        return cancellation.request(id, request.reason());
     }
 }
