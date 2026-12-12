@@ -5,6 +5,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { useState } from 'react';
 import axios from 'axios';
 import { api, type PageResponse } from '../../shared/api/client';
+import { fleetStatuses, statusLabel, statusOptions, StatusTag } from '../../shared/ui/status';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { hasPermission } from '../../shared/auth/permissions';
 
@@ -59,7 +60,7 @@ export function FleetPage() {
     <Table rowKey="busId" loading={buses.isLoading} dataSource={buses.data?.content} pagination={{ current: page + 1, pageSize: 20, total: buses.data?.totalElements, onChange: n => setPage(n - 1) }} columns={[
       { title: 'Biển số', dataIndex: 'licensePlate' }, { title: 'Loại xe', dataIndex: 'busType' }, { title: 'Hãng / model', render: (_, b) => [b.manufacturer, b.modelName].filter(Boolean).join(' ') || '—' },
       { title: 'Bãi hiện tại', dataIndex: 'depotName' }, { title: 'Số ghế', render: (_, bus) => bus.seatNumbers?.length ? bus.totalSeats : <Tag color="orange">Chưa có sơ đồ</Tag> }, { title: 'Km', dataIndex: 'odometerKm' },
-      { title: 'Trạng thái', dataIndex: 'status', render: v => <Tag color={v === 'ACTIVE' ? 'green' : v === 'MAINTENANCE' ? 'orange' : 'default'}>{v}</Tag> },
+      { title: 'Trạng thái', dataIndex: 'status', render: value => <StatusTag statuses={fleetStatuses} value={value} /> },
       { title: 'Cảnh báo', dataIndex: 'alerts', render: alerts => alerts?.length ? <Alert type="warning" showIcon message={alerts.join(', ')} /> : '—' },
       { title: 'Thao tác', width: 120, render: (_, b) => canManage ? <Button type="link" icon={<EditOutlined />} onClick={() => edit(b)}>Sửa</Button> : null },
     ]} />
@@ -81,7 +82,8 @@ export function FleetPage() {
         <Form.Item name="depotId" label="Bãi hiện tại"><Select allowClear options={depots.data?.map(d => ({ value: d.depotId, label: `${d.code} — ${d.name}` }))} /></Form.Item>
         <Form.Item name="odometerKm" label="Số km"><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>
         <Space.Compact block><Form.Item name="registrationExpiry" label="Hạn đăng ký"><DatePicker /></Form.Item><Form.Item name="inspectionExpiry" label="Hạn đăng kiểm"><DatePicker /></Form.Item><Form.Item name="insuranceExpiry" label="Hạn bảo hiểm"><DatePicker /></Form.Item></Space.Compact>
-        <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]}><Select options={['ACTIVE','MAINTENANCE','INACTIVE','RETIRED'].map(value => ({ value, label: value }))} /></Form.Item>
+        <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]}><Select options={statusOptions(fleetStatuses)}
+          labelRender={({ value }) => statusLabel(fleetStatuses, String(value))} /></Form.Item>
       </Form>
     </Drawer>
   </>;

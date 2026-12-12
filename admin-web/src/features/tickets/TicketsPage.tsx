@@ -1,10 +1,11 @@
 import { QrcodeOutlined, ReloadOutlined, ScanOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Drawer, Empty, Form, Input, message, Modal, Pagination, Select, Spin, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Drawer, Empty, Form, Input, message, Modal, Pagination, Select, Spin, Table, Tabs, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { api, type PageResponse } from '../../shared/api/client';
 import { useAuth } from '../../shared/auth/AuthContext';
+import { StatusTag, ticketStatuses } from '../../shared/ui/status';
 
 type TicketTrip = {
   tripId: number;
@@ -56,22 +57,10 @@ type ScanForm = {
   deviceId?: string;
 };
 
-const ticketStatuses: Record<string, { label: string; color: string }> = {
-  BOOKED: { label: 'Đã đặt', color: 'blue' },
-  ISSUED: { label: 'Đã phát hành', color: 'blue' },
-  CHECKED_IN: { label: 'Đã xác nhận có mặt', color: 'cyan' },
-  BOARDED: { label: 'Đã lên xe', color: 'geekblue' },
-  USED: { label: 'Đã hoàn tất chuyến', color: 'green' },
-  CANCELLED: { label: 'Đã hủy', color: 'red' },
-  REFUNDED: { label: 'Đã hoàn tiền', color: 'red' },
-  NO_SHOW: { label: 'Vắng mặt', color: 'orange' },
-};
-
 const PAGE_SIZE = 20;
 
 function TicketStatusTag({ status }: { status: string }) {
-  const { label, color } = ticketStatuses[status] ?? { label: 'Chưa cập nhật', color: 'default' };
-  return <Tag className="ops-status" color={color}>{label}</Tag>;
+  return <StatusTag statuses={ticketStatuses} value={status} />;
 }
 
 function tripTime(trip: TicketTrip) {

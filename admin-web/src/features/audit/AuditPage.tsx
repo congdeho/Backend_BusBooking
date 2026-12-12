@@ -5,9 +5,34 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { api, type PageResponse } from '../../shared/api/client';
+import {
+  driverStatuses, fleetStatuses, leaveStatuses, maintenanceStatuses, operationStatuses, refundStatuses,
+  shiftStatuses, statusLabel, supportStatuses, tripStatuses, type StatusMap,
+} from '../../shared/ui/status';
 
 type AuditLog = { auditLogId: number; actorUserId?: number; action: string; resourceType: string; resourceId?: string; traceId?: string; details?: string; occurredAt: string };
 const { RangePicker } = DatePicker;
+
+const auditedStatuses: Record<string, StatusMap> = {
+  'driver.update': driverStatuses,
+  'driver.shift.status': shiftStatuses,
+  'driver.leave.status': leaveStatuses,
+  'fleet.status.change': fleetStatuses,
+  'maintenance.status.change': maintenanceStatuses,
+  'route.stop.update': operationStatuses,
+  'support.case.status': supportStatuses,
+  'finance.refund.status': refundStatuses,
+  'trip.status': tripStatuses,
+};
+
+function displayDetails({ action, details }: AuditLog) {
+  if (!details) return 'Không có dữ liệu chi tiết.';
+  const statuses = auditedStatuses[action];
+  if (!statuses) return details;
+  // Only localize the leading status fields written by these actions. Leave the rest of the audit record intact.
+  return details.replace(/^(?:from=([A-Z_]+);)?status=([A-Z_]+)(?=;|$)/, (_, from: string | undefined, to: string) =>
+    from ? `Trạng thái ${statusLabel(statuses, from)} → ${statusLabel(statuses, to)}` : `Trạng thái ${statusLabel(statuses, to)}`);
+}
 
 export function AuditPage() {
   const [page, setPage] = useState(0), [action, setAction] = useState(''), [resourceType, setResourceType] = useState('');
@@ -41,7 +66,7 @@ export function AuditPage() {
         { key: 'actor', label: 'Người thao tác', children: selected.actorUserId ? `User #${selected.actorUserId}` : 'Hệ thống' }, { key: 'action', label: 'Hành động', children: <Tag color="blue">{selected.action}</Tag> },
         { key: 'resource', label: 'Tài nguyên', children: `${selected.resourceType}${selected.resourceId ? ` #${selected.resourceId}` : ''}` }, { key: 'trace', label: 'Trace ID', children: selected.traceId ? <Typography.Text code copyable>{selected.traceId}</Typography.Text> : '—' },
       ]} />
-      <Typography.Title level={5} style={{ marginTop: 24 }}>Dữ liệu chi tiết</Typography.Title><pre className="audit-details">{selected.details || 'Không có dữ liệu chi tiết.'}</pre>
+      <Typography.Title level={5} style={{ marginTop: 24 }}>Dữ liệu chi tiết</Typography.Title><pre className="audit-details">{displayDetails(selected)}</pre>
     </>}</Drawer>
   </>;
 }

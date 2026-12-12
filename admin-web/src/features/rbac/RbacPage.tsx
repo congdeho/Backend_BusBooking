@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Avatar, Button, Card, Checkbox, Col, Empty, Form, Input, message, Modal, Progress, Row, Select, Space, Table, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { api, type PageResponse } from '../../shared/api/client';
+import { accountStatuses, statusOptions, StatusTag } from '../../shared/ui/status';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { isGlobalAdmin } from '../../shared/auth/permissions';
 
@@ -105,7 +106,7 @@ export function RbacPage() {
     <div className="rbac-staff-toolbar">
       <Space className="toolbar" wrap>
         <Input.Search allowClear placeholder="Tên, mã, email hoặc số điện thoại" onSearch={(value) => { setStaffQuery(value); setStaffPage(0); }} style={{ width: 320 }} />
-        <Select allowClear placeholder="Trạng thái" value={staffStatus} onChange={(value) => { setStaffStatus(value); setStaffPage(0); }} options={[{ value: 'ACTIVE', label: 'Đang hoạt động' }, { value: 'INACTIVE', label: 'Đã khóa' }]} style={{ width: 180 }} />
+        <Select allowClear placeholder="Trạng thái" value={staffStatus} onChange={(value) => { setStaffStatus(value); setStaffPage(0); }} options={statusOptions(accountStatuses)} style={{ width: 180 }} />
         <Button icon={<ReloadOutlined />} onClick={() => staff.refetch()}>Làm mới</Button>
       </Space>
       <Button type="primary" icon={<UserAddOutlined />} disabled={!canManage} onClick={() => { staffForm.resetFields(); setCreateStaffOpen(true); }}>Thêm nhân viên</Button>
@@ -116,7 +117,7 @@ export function RbacPage() {
       { title: 'Liên hệ', responsive: ['md'], render: (_, record) => <><Typography.Text>{record.email}</Typography.Text><br /><Typography.Text type="secondary">{record.phone || 'Chưa có số điện thoại'}</Typography.Text></> },
       { title: 'Bãi chính', dataIndex: 'primaryDepotName', responsive: ['lg'], render: (value?: string) => value || <Typography.Text type="secondary">Toàn hệ thống</Typography.Text> },
       { title: 'Vai trò', dataIndex: 'roleNames', render: (values: string[]) => <Space wrap>{values.map((role) => <Tag color="green" key={role}>{roleLabels[role] ?? role}</Tag>)}</Space> },
-      { title: 'Trạng thái', dataIndex: 'status', width: 140, render: (value: string) => <Tag color={value === 'ACTIVE' ? 'success' : 'error'}>{value === 'ACTIVE' ? 'Hoạt động' : 'Đã khóa'}</Tag> },
+      { title: 'Trạng thái', dataIndex: 'status', width: 140, render: (value: string) => <StatusTag statuses={accountStatuses} value={value} /> },
       { title: 'Thao tác', width: 150, render: (_, record) => <Button icon={<EditOutlined />} disabled={!canManage} onClick={() => { setEditingStaff(record); setStaffRoleDraft(record.roleIds); }}>Phân quyền</Button> },
     ]} />
   </>;

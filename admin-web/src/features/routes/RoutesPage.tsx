@@ -1,8 +1,9 @@
 import { ArrowRightOutlined, EditOutlined, EnvironmentOutlined, PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Drawer, Form, Input, InputNumber, message, Select, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Drawer, Form, Input, InputNumber, message, Select, Table, Tabs, Typography } from 'antd';
 import { useState } from 'react';
 import { api, type PageResponse } from '../../shared/api/client';
+import { operationStatuses, statusLabel, statusOptions, StatusTag } from '../../shared/ui/status';
 
 type Stop = { stopId: number; code: string; name: string; address: string; status: string; latitude?: number; longitude?: number };
 type RouteStop = { stopId: number; stopName: string; dwellMinutes?: number; minutesFromOrigin?: number; pickupAllowed?: boolean; dropoffAllowed?: boolean };
@@ -14,17 +15,10 @@ type Route = {
 type StopForm = Omit<Stop, 'stopId'>;
 type RouteForm = Omit<Route, 'routeId' | 'stops' | 'effectiveFrom' | 'effectiveTo'> & { stopIds?: number[] };
 
-const states: Record<string, { label: string; color: string }> = {
-  ACTIVE: { label: 'Hoạt động', color: 'green' },
-  DRAFT: { label: 'Bản nháp', color: 'default' },
-  INACTIVE: { label: 'Ngừng hoạt động', color: 'orange' },
-  ARCHIVED: { label: 'Đã lưu trữ', color: 'default' },
-};
-const statusOptions = (codes: string[]) => codes.map(value => ({ value, label: states[value].label }));
 const currency = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 
 function RouteStatus({ value }: { value: string }) {
-  return <Tag className="ops-status" color={states[value]?.color}>{states[value]?.label ?? value}</Tag>;
+  return <StatusTag statuses={operationStatuses} value={value} />;
 }
 
 export function RoutesPage() {
@@ -149,7 +143,8 @@ export function RoutesPage() {
           <Form.Item name="latitude" label="Vĩ độ"><InputNumber /></Form.Item>
           <Form.Item name="longitude" label="Kinh độ"><InputNumber /></Form.Item>
         </div>
-        <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]}><Select options={statusOptions(['ACTIVE', 'INACTIVE', 'ARCHIVED'])} /></Form.Item>
+        <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]}><Select options={statusOptions(operationStatuses, ['ACTIVE', 'INACTIVE', 'ARCHIVED'])}
+          labelRender={({ value }) => statusLabel(operationStatuses, String(value))} /></Form.Item>
       </Form>
     </Drawer>
     <Drawer forceRender width="min(580px, 100vw)" title={editRoute ? 'Sửa tuyến đường' : 'Thêm tuyến đường'} open={routeOpen} onClose={() => setRouteOpen(false)}
@@ -168,7 +163,8 @@ export function RoutesPage() {
             options={stops.data?.content.map(stop => ({ value: stop.stopId, label: `${stop.code} · ${stop.name}` }))} />
         </Form.Item>
         <div className="ops-form-grid">
-          <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]}><Select options={statusOptions(['DRAFT', 'ACTIVE', 'INACTIVE', 'ARCHIVED'])} /></Form.Item>
+          <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]}><Select options={statusOptions(operationStatuses, ['DRAFT', 'ACTIVE', 'INACTIVE', 'ARCHIVED'])}
+            labelRender={({ value }) => statusLabel(operationStatuses, String(value))} /></Form.Item>
           <Form.Item name="versionNumber" label="Phiên bản" rules={[{ required: true }]}><InputNumber min={1} /></Form.Item>
         </div>
       </Form>

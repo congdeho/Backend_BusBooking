@@ -40,7 +40,7 @@ public class AdminMaintenanceService {
     public MaintenanceWorkOrderResponse transition(Long id, MaintenanceWorkOrder.Status target, String reason) {
         var order=store.find(id).orElseThrow(()->new ResourceNotFoundException("Không tìm thấy phiếu bảo trì"));
         AdminDepotAccess.require(order.getBus().getCurrentDepot());
-        if (!allowed(order.getStatus(),target)) throw new ConflictException("Không thể chuyển từ "+order.getStatus()+" sang "+target);
+        if (!allowed(order.getStatus(),target)) throw new ConflictException("Không thể chuyển phiếu bảo trì sang trạng thái đã chọn");
         Instant now=Instant.now();
         if(target==MaintenanceWorkOrder.Status.IN_PROGRESS){ order.setStartedAt(now); order.getBus().setStatus(BusStatus.MAINTENANCE); fleetStore.save(order.getBus()); }
         if(target==MaintenanceWorkOrder.Status.COMPLETED){

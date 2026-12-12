@@ -2,12 +2,13 @@ import { CheckOutlined, CloseOutlined, DollarOutlined, PlusOutlined, ReloadOutli
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Button, Empty, Form, Input, InputNumber, message, Modal,
-  Pagination, Select, Spin, Table, Tabs, Tag, Typography,
+  Pagination, Select, Spin, Table, Tabs, Typography,
 } from 'antd';
 import { isAxiosError } from 'axios';
 import dayjs from 'dayjs';
 import { useState, type ReactNode } from 'react';
 import { api, type PageResponse } from '../../shared/api/client';
+import { paymentMethods, paymentStatuses, refundStatuses, statusOptions, StatusTag } from '../../shared/ui/status';
 
 type Summary = {
   successfulRevenue: number;
@@ -44,7 +45,6 @@ type Refund = {
 
 type RefundDecision = 'APPROVED' | 'REJECTED' | 'COMPLETED';
 type RefundRequest = { amount: number; reason: string };
-type StatusLabel = { label: string; color: string };
 
 const PAGE_SIZE = 20;
 const financeUrl = '/api/admin/v1/finance';
@@ -52,31 +52,11 @@ const numberFormat = new Intl.NumberFormat('vi-VN');
 const money = (amount: number) => <span className="ops-money">{numberFormat.format(amount)}&nbsp;₫</span>;
 const dateTime = (time?: string) => time && dayjs(time).isValid() ? dayjs(time).format('DD/MM/YYYY HH:mm') : '—';
 
-const paymentMethods: Record<string, string> = { VNPAY: 'VNPay', CASH: 'Tiền mặt', CARD: 'Thẻ' };
-const paymentStatuses: Record<string, StatusLabel> = {
-  PENDING: { label: 'Chờ thanh toán', color: 'orange' },
-  SUCCESS: { label: 'Thành công', color: 'green' },
-  FAILED: { label: 'Thất bại', color: 'red' },
-};
-const refundStatuses: Record<string, StatusLabel> = {
-  REQUESTED: { label: 'Chờ duyệt', color: 'orange' },
-  APPROVED: { label: 'Đã duyệt', color: 'blue' },
-  REJECTED: { label: 'Đã từ chối', color: 'red' },
-  COMPLETED: { label: 'Đã hoàn tiền', color: 'green' },
-};
 const decisionTitles: Record<RefundDecision, string> = {
   APPROVED: 'Duyệt yêu cầu hoàn tiền',
   REJECTED: 'Từ chối yêu cầu hoàn tiền',
   COMPLETED: 'Ghi nhận đã hoàn tiền',
 };
-
-function statusOptions(statuses: Record<string, StatusLabel>) {
-  return Object.entries(statuses).map(([value, { label }]) => ({ value, label }));
-}
-
-function statusTag(status: StatusLabel | undefined) {
-  return <Tag className="ops-status" color={status?.color}>{status?.label ?? 'Chưa xác định'}</Tag>;
-}
 
 function errorDetail(error: Error, fallback: string) {
   return isAxiosError<{ detail?: string }>(error) ? error.response?.data?.detail || fallback : fallback;
@@ -206,7 +186,7 @@ export function FinancePage() {
       </div>
     ) },
     { key: 'method', title: 'Phương thức', width: 110, render: payment =>
-      <Tag className="ops-status">{paymentMethods[payment.method] ?? 'Khác'}</Tag> },
+      <StatusTag statuses={paymentMethods} value={payment.method} /> },
     { key: 'amount', title: 'Số tiền', width: 150, render: payment => (
       <div className="ops-cell">
         <strong>{money(payment.amount)}</strong>
@@ -214,7 +194,7 @@ export function FinancePage() {
       </div>
     ) },
     { key: 'time', title: 'Thời gian', width: 134, render: payment => dateTime(payment.paymentTime) },
-    { key: 'status', title: 'Trạng thái', width: 140, render: payment => statusTag(paymentStatuses[payment.status]) },
+    { key: 'status', title: 'Trạng thái', width: 140, render: payment => <StatusTag statuses={paymentStatuses} value={payment.status} /> },
     { key: 'actions', title: 'Thao tác', width: 156, render: payment => (
       <Button size="small" icon={<PlusOutlined />} disabled={payment.status !== 'SUCCESS' || payment.refundableAmount <= 0}
         onClick={() => {
@@ -246,7 +226,7 @@ export function FinancePage() {
       </div>
     ) },
     { key: 'time', title: 'Yêu cầu lúc', width: 134, render: refund => dateTime(refund.requestedAt) },
-    { key: 'status', title: 'Trạng thái', width: 126, render: refund => statusTag(refundStatuses[refund.status]) },
+    { key: 'status', title: 'Trạng thái', width: 126, render: refund => <StatusTag statuses={refundStatuses} value={refund.status} /> },
     { key: 'actions', title: 'Thao tác', width: 165, render: refund => (
       <div className="finance-actions">
         {refund.status === 'REQUESTED' && <>
@@ -303,7 +283,7 @@ export function FinancePage() {
                 onChange={value => { setPaymentStatus(value); setPaymentPage(0); }} options={statusOptions(paymentStatuses)} />
               <Select aria-label="Phương thức thanh toán" allowClear placeholder="Phương thức" value={method}
                 onChange={value => { setMethod(value); setPaymentPage(0); }}
-                options={Object.entries(paymentMethods).map(([value, label]) => ({ value, label }))} />
+                options={statusOptions(paymentMethods)} />
               <Button icon={<ReloadOutlined />} loading={payments.isFetching && !payments.isLoading}
                 onClick={() => { void refresh(); }}>Làm mới</Button>
             </div>

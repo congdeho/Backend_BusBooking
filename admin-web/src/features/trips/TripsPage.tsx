@@ -1,28 +1,17 @@
 import { useNavigate } from 'react-router-dom';
 import { AppstoreOutlined, ArrowRightOutlined, CheckCircleOutlined, EditOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, SendOutlined, StopOutlined, TeamOutlined, UndoOutlined, UsergroupAddOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, DatePicker, Drawer, Empty, Form, Input, message, Modal, Pagination, Select, Spin, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, DatePicker, Drawer, Empty, Form, Input, message, Modal, Pagination, Select, Spin, Table, Tooltip, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useState, type ReactNode } from 'react';
 import { api, type PageResponse } from '../../shared/api/client';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { hasPermission } from '../../shared/auth/permissions';
+import { fleetStatuses, statusLabel, statusOptions, StatusTag, tripStatuses } from '../../shared/ui/status';
 
 type Trip={tripId:number;routeName:string;routeCode?:string;routeId:number;busId:number;licensePlate:string;depotId?:number;depotName?:string;boardingGate?:string;departureTime:string;arrivalTime:string;availableSeats:number;status:string;crew:{driverId:number;driverName:string;role:string}[]};
 type Inventory={inventoryId:number;seatId:number;seatNumber:string;status:string;priceSnapshot:number;holdExpiresAt?:string};
 type Opt={value:number;label:string}; type BusOpt=Opt&{status:string;seatCount:number}; type TF={routeId:number;busId:number;depotId?:number;boardingGate?:string;period:[Dayjs,Dayjs]};
-
-const tripStates = {
- DRAFT: { label: 'Bản nháp', color: 'default' },
- OPEN_FOR_SALE: { label: 'Đang mở bán', color: 'green' },
- BOARDING: { label: 'Đang đón khách', color: 'blue' },
- DEPARTED: { label: 'Đã khởi hành', color: 'cyan' },
- ARRIVED: { label: 'Đã đến nơi', color: 'default' },
- CANCELLED: { label: 'Đã hủy', color: 'red' },
- SCHEDULED: { label: 'Đã lên lịch', color: 'blue' },
- DELAYED: { label: 'Trễ chuyến', color: 'orange' },
- COMPLETED: { label: 'Hoàn tất', color: 'default' },
-} satisfies Record<string, { label: string; color: string }>;
 
 const seatStates: Record<string, { label: string; color: string }> = {
  AVAILABLE: { label: 'Còn trống', color: 'green' },
@@ -57,10 +46,9 @@ function TripDispatch({ trip }: { trip: Trip }) {
 }
 
 function TripAvailability({ trip }: { trip: Trip }) {
- const state = tripStates[trip.status as keyof typeof tripStates];
  const pastDeparture = ['OPEN_FOR_SALE', 'SCHEDULED'].includes(trip.status) && dayjs(trip.departureTime).isBefore(dayjs());
  return <div className="ops-cell">
-  <Tag className="ops-status" color={state?.color}>{state?.label ?? trip.status}</Tag>
+  <StatusTag statuses={tripStatuses} value={trip.status} />
   <span className="ops-detail">{Math.max(0, trip.availableSeats ?? 0)} ghế trống</span>
   {pastDeparture && <span className="ops-attention">Đã qua giờ khởi hành</span>}
  </div>;
@@ -126,7 +114,7 @@ export function TripsPage(){
  }
  function startBoarding(t:Trip){setBoardingAction({trip:t,mode:'start'})}
  function undoBoarding(t:Trip){setUndoReason('');setBoardingAction({trip:t,mode:'undo'})}
- function openForSale(t:Trip){const bus=buses.data?.find(x=>x.value===t.busId),blockers:string[]=[];if(bus&&bus.status!=='ACTIVE')blockers.push(`Xe ${t.licensePlate} đang ở trạng thái ${bus.status}, chưa sẵn sàng khai thác.`);if(bus&&bus.seatCount===0)blockers.push('Xe chưa có sơ đồ ghế. Mở Đội xe và lưu hồ sơ để tạo sơ đồ.');if(!t.crew?.some(x=>x.role==='PRIMARY_DRIVER'))blockers.push('Chuyến chưa có tài xế chính.');if(blockers.length){setSaleBlockers(blockers);return}status.mutate({id:t.tripId,target:'OPEN_FOR_SALE'})}
+ function openForSale(t:Trip){const bus=buses.data?.find(x=>x.value===t.busId),blockers:string[]=[];if(bus&&bus.status!=='ACTIVE')blockers.push(`Xe ${t.licensePlate} có trạng thái ${statusLabel(fleetStatuses, bus.status).toLowerCase()} và chưa sẵn sàng khai thác.`);if(bus&&bus.seatCount===0)blockers.push('Xe chưa có sơ đồ ghế. Mở Đội xe và lưu hồ sơ để tạo sơ đồ.');if(!t.crew?.some(x=>x.role==='PRIMARY_DRIVER'))blockers.push('Chuyến chưa có tài xế chính.');if(blockers.length){setSaleBlockers(blockers);return}status.mutate({id:t.tripId,target:'OPEN_FOR_SALE'})}
  async function confirmBoardingAction(){if(!boardingAction)return;if(boardingAction.mode==='undo'&&!undoReason.trim()){message.warning('Vui lòng nhập lý do hoàn tác');return}await status.mutateAsync({id:boardingAction.trip.tripId,target:boardingAction.mode==='start'?'BOARDING':'OPEN_FOR_SALE',reason:boardingAction.mode==='undo'?undoReason.trim():undefined});setBoardingAction(null);setUndoReason('')}
  const completeTickets = useMutation({
   mutationFn: (tripId: number) =>
@@ -195,7 +183,7 @@ export function TripsPage(){
     if (!event.target.value) { setSearch(''); setPage(0); }
    }} onSearch={value => { setSearch(value.trim()); setPage(0); }} />
   <Select aria-label="Lọc theo trạng thái" placeholder="Trạng thái" allowClear value={statusFilter}
-   options={Object.entries(tripStates).map(([value, state]) => ({ value, label: state.label }))}
+   options={statusOptions(tripStatuses)}
    onChange={value => { setStatusFilter(value); setPage(0); }} />
   <Select aria-label="Lọc theo bãi xuất phát" placeholder="Bãi xuất phát" allowClear showSearch optionFilterProp="label"
    value={depotFilter} options={depots.data} onChange={value => { setDepotFilter(value); setPage(0); }} />
@@ -272,7 +260,7 @@ export function TripsPage(){
     locale={{ emptyText: 'Chuyến chưa có tồn kho ghế' }} pagination={false}
     columns={[
      {title:'Ghế',dataIndex:'seatNumber'},
-     {title:'Trạng thái',dataIndex:'status',render: value => <Tag className="ops-status" color={seatStates[value]?.color}>{seatStates[value]?.label ?? value}</Tag>},
+     {title:'Trạng thái',dataIndex:'status',render: value => <StatusTag statuses={seatStates} value={value} />},
      {title:'Giá ghế',dataIndex:'priceSnapshot',render: value => Number(value).toLocaleString('vi-VN') + ' ₫'},
      {title:'Giữ đến',dataIndex:'holdExpiresAt',render: value => value ? dayjs(value).format('HH:mm:ss') : '—'},
     ]} />}

@@ -1,23 +1,17 @@
 import { CheckOutlined, ClockCircleOutlined, PlayCircleOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, message, Modal, Select, Table, Tag, Typography } from 'antd';
+import { Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, message, Modal, Select, Table, Typography } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useState } from 'react';
 import { api, type PageResponse } from '../../shared/api/client';
+import { maintenanceStatuses, StatusTag } from '../../shared/ui/status';
 
 type WorkOrder = { workOrderId:number; code:string; busId:number; licensePlate:string; type:string; status:string; description:string; scheduledAt?:string; totalCost:number };
 type BusOption = { busId:number; licensePlate:string };
 type WorkOrderForm = { busId:number; type:string; description:string; scheduledAt?:Dayjs; odometerKm?:number; totalCost?:number };
 const transitions: Record<string,string[]> = { DRAFT:['SCHEDULED','CANCELLED'], SCHEDULED:['IN_PROGRESS','CANCELLED'], IN_PROGRESS:['COMPLETED','CANCELLED'] };
 const types: Record<string, string> = { PERIODIC: 'Định kỳ', REPAIR: 'Sửa chữa', INSPECTION: 'Kiểm tra', EMERGENCY: 'Khẩn cấp' };
-const statuses: Record<string, { label: string; color: string }> = {
-  DRAFT: { label: 'Bản nháp', color: 'default' },
-  SCHEDULED: { label: 'Đã lên lịch', color: 'blue' },
-  IN_PROGRESS: { label: 'Đang thực hiện', color: 'orange' },
-  COMPLETED: { label: 'Đã hoàn tất', color: 'green' },
-  CANCELLED: { label: 'Đã hủy', color: 'red' },
-};
 const statusActions = {
   SCHEDULED: { label: 'Lên lịch', icon: <ClockCircleOutlined /> },
   IN_PROGRESS: { label: 'Bắt đầu', icon: <PlayCircleOutlined /> },
@@ -39,9 +33,9 @@ export function MaintenancePage(){
       scroll={{ x: 650 }} locale={{ emptyText: 'Chưa có phiếu bảo trì' }}
       pagination={{current:page+1,pageSize:20,total:orders.data?.totalElements,onChange:n=>setPage(n-1),hideOnSinglePage:true}} columns={[
       {title:'Phiếu / xe',width:140,render:(_,order)=><div className="ops-cell"><strong>{order.code}</strong><span className="ops-detail ops-plate">{order.licensePlate}</span></div>},
-      {title:'Hạng mục',render:(_,order)=><div className="ops-cell"><strong>{types[order.type] ?? order.type}</strong><span className="ops-detail">{order.description}</span>{order.scheduledAt && <span className="ops-detail">{dayjs(order.scheduledAt).format('DD/MM/YYYY HH:mm')}</span>}</div>},
+      {title:'Hạng mục',render:(_,order)=><div className="ops-cell"><strong>{types[order.type] ?? 'Chưa xác định'}</strong><span className="ops-detail">{order.description}</span>{order.scheduledAt && <span className="ops-detail">{dayjs(order.scheduledAt).format('DD/MM/YYYY HH:mm')}</span>}</div>},
       {title:'Chi phí',dataIndex:'totalCost',align:'right',width:120,render:value=><span className="ops-money">{currency.format(value ?? 0)}</span>},
-      {title:'Trạng thái',dataIndex:'status',width:125,render:value=><Tag className="ops-status" color={statuses[value]?.color}>{statuses[value]?.label ?? value}</Tag>},
+      {title:'Trạng thái',dataIndex:'status',width:125,render:value=><StatusTag statuses={maintenanceStatuses} value={value} />},
       {title:'Thao tác',width:205,render:(_,order)=><div className="trip-actions">{(transitions[order.status]??[]).map(target=>{
         const action = statusActions[target as keyof typeof statusActions];
         return <Button size="small" key={target} type={target==='CANCELLED'?'default':'primary'}

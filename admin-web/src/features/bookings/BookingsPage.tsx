@@ -1,6 +1,6 @@
 import { PlusOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Checkbox, Drawer, Form, Input, message, Modal, Select, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Checkbox, Drawer, Form, Input, message, Modal, Select, Table, Typography } from 'antd';
 import { isAxiosError } from 'axios';
 import dayjs from 'dayjs';
 import { useState } from 'react';
@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api, type PageResponse } from '../../shared/api/client';
 import { useAuth } from '../../shared/auth/AuthContext';
 import { hasPermission } from '../../shared/auth/permissions';
+import { bookingStatuses, StatusTag } from '../../shared/ui/status';
 
 type Booking = {
   bookingId: number; bookingCode: string; customerName: string; phone?: string; tripId: number;
@@ -19,13 +20,6 @@ type Seat = { seatId: number; seatNumber: string; status: string; priceSnapshot:
 type Customer = { customerId: number; fullName: string; email: string; phone?: string };
 type CounterForm = { customerId: number; tripId: number; seatIds: number[]; paidCash: boolean };
 
-const bookingStatuses: Record<string, { label: string; color: string }> = {
-  PENDING: { label: 'Chờ thanh toán', color: 'orange' },
-  CONFIRMED: { label: 'Đã xác nhận', color: 'green' },
-  COMPLETED: { label: 'Hoàn tất', color: 'blue' },
-  CANCELLED: { label: 'Đã hủy', color: 'red' },
-  EXPIRED: { label: 'Đã hết hạn', color: 'default' },
-};
 const money = (amount: number) => `${Number(amount).toLocaleString('vi-VN')} ₫`;
 const failure = (error: Error, fallback: string) => isAxiosError(error) ? error.response?.data?.detail || fallback : fallback;
 
@@ -110,7 +104,7 @@ export function BookingsPage() {
         { title: 'Kênh', dataIndex: 'salesChannel', render: (value: string) => ({ WEB: 'Web', COUNTER: 'Tại quầy', PHONE: 'Điện thoại', MOBILE: 'Di động', PARTNER: 'Đối tác' }[value] ?? value) },
         { title: 'Tổng tiền', dataIndex: 'finalAmount', render: value => <span className="ops-money">{money(value)}</span> },
         { title: 'Trạng thái', render: (_, row) => <div className="ops-cell">
-          <Tag className="ops-status" color={bookingStatuses[row.status]?.color}>{bookingStatuses[row.status]?.label ?? row.status}</Tag>
+          <StatusTag statuses={bookingStatuses} value={row.status} />
           {row.cancellationReason && <span className="ops-detail">{row.cancellationReason}</span>}
         </div> },
         ...(canCancel ? [{ title: 'Thao tác', render: (_: unknown, row: Booking) =>
